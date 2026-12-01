@@ -1,0 +1,20 @@
+# Build artifacts
+/bin/
+# Stray root-level compiled binaries (services live under cmd/ and build into /bin/)
+/gateway
+/activity
+/trade
+# Runtime logs
+/logs/
+*.log
+# macOS
+.DS_Store
+# Frontend (independent project)
+node_modules/
+dist/
+# Tool caches
+.claude/
+*.pid
+
+# Legacy reference project (source of the migration; separate repo, not part of be261028)
+/.legacy/

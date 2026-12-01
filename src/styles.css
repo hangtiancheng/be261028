@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+/* Brand tokens — Tailwind v4 CSS-first configuration. */
+@theme {
+  --color-brand-50: oklch(0.972 0.013 15);
+  --color-brand-100: oklch(0.944 0.03 15);
+  --color-brand-200: oklch(0.896 0.058 15);
+  --color-brand-300: oklch(0.829 0.092 15);
+  --color-brand-400: oklch(0.744 0.142 15);
+  --color-brand-500: oklch(0.665 0.19 15);
+  --color-brand-600: oklch(0.586 0.213 15);
+  --color-brand-700: oklch(0.495 0.198 15);
+  --color-brand-800: oklch(0.414 0.164 15);
+  --color-brand-900: oklch(0.357 0.135 15);
+
+  --color-canvas: oklch(0.967 0.004 255);
+
+  --shadow-card:
+    0 1px 2px rgb(24 24 27 / 0.04), 0 12px 30px -18px rgb(24 24 27 / 0.22);
+  --shadow-raised:
+    0 2px 6px rgb(24 24 27 / 0.05), 0 22px 48px -24px rgb(24 24 27 / 0.3);
+  --shadow-brand: 0 10px 24px -10px oklch(0.586 0.213 15 / 0.6);
+
+  --radius-card: 1.5rem;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply [-webkit-tap-highlight-color:transparent];
+  }
+
+  html {
+    @apply scroll-smooth [color-scheme:light];
+  }
+
+  body {
+    @apply m-0 bg-canvas antialiased;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-brand-900;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-solid outline-offset-2 outline-brand-400;
+  }
+
+  ::-webkit-scrollbar {
+    @apply size-[10px];
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full border-[3px] border-solid border-transparent bg-[rgba(113,113,122,0.28)] [background-clip:content-box];
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-[rgba(113,113,122,0.45)] [background-clip:content-box];
+  }
+}
+
+@utility app-shell {
+  @apply bg-[radial-gradient(60rem_40rem_at_12%_-10%,oklch(0.944_0.03_15/0.55),transparent_60%),radial-gradient(50rem_36rem_at_100%_0%,oklch(0.941_0.03_60/0.45),transparent_55%)] bg-canvas;
+}
+
+@utility surface {
+  @apply rounded-card border border-solid border-[rgba(24,24,27,0.05)] bg-white shadow-card;
+}
+
+@utility pill-button {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-full font-bold [transition:transform_0.16s_ease,box-shadow_0.16s_ease,background-color_0.16s_ease,color_0.16s_ease,border-color_0.16s_ease];
+}
+
+@utility pressable {
+  @apply [transition:transform_0.16s_ease,box-shadow_0.16s_ease,background-color_0.16s_ease,color_0.16s_ease,border-color_0.16s_ease];
+
+  &:active {
+    @apply scale-[0.98];
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    @apply scroll-auto! duration-[0.01ms]! [animation-duration:0.01ms]! [animation-iteration-count:1]!;
+  }
+}
