@@ -541,7 +541,7 @@ export class AdminPage extends UiElement {
           <>
             <div className="surface hidden overflow-hidden lg:block">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1040px] text-left text-xs">
+                <table className="w-full min-w-260 text-left text-xs">
                   <thead>
                     <tr className="border-b border-zinc-100 bg-zinc-50/60 text-[10px] uppercase tracking-wider text-zinc-400">
                       <th className="px-4 py-3 font-bold">ID</th>
@@ -570,7 +570,7 @@ export class AdminPage extends UiElement {
                           <td className="px-4 py-3 font-mono text-zinc-400">
                             #{a.activityId}
                           </td>
-                          <td className="max-w-[220px] truncate px-4 py-3 font-bold text-zinc-800">
+                          <td className="max-w-55 truncate px-4 py-3 font-bold text-zinc-800">
                             {a.activityName}
                           </td>
                           <td className="px-4 py-3 font-mono text-zinc-500">

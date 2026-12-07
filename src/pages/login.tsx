@@ -107,7 +107,7 @@ export class LoginPage extends UiElement {
       "w-full rounded-xl border border-white/25 bg-white/10 py-3 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-white/70 focus:bg-white/20 focus:ring-2 focus:ring-white/20";
     return (
       <div className="relative flex min-h-dvh items-center overflow-hidden bg-gradient-to-br from-brand-700 via-brand-500 to-orange-400">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.16] [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:28px_28px]" />
+        <div className="pointer-events-none absolute inset-0 opacity-[0.16] bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] bg-size-[28px_28px]" />
 
         <div
           data-blob
@@ -119,7 +119,7 @@ export class LoginPage extends UiElement {
         />
         <div
           data-blob
-          className="absolute -bottom-32 left-1/3 h-[28rem] w-[28rem] rounded-full bg-brand-300/30 blur-3xl"
+          className="absolute -bottom-32 left-1/3 h-112 w-md rounded-full bg-brand-300/30 blur-3xl"
         />
 
         <div className="relative z-10 mx-auto flex w-full max-w-md flex-col justify-center px-6 py-10 lg:max-w-6xl lg:flex-row lg:items-center lg:gap-24 lg:px-10">
@@ -155,7 +155,7 @@ export class LoginPage extends UiElement {
             </div>
           </div>
 
-          <div className="w-full lg:w-[26rem] lg:shrink-0">
+          <div className="w-full lg:w-104 lg:shrink-0">
             <div
               ref={this.cardRef}
               className="rounded-[1.75rem] border border-white/25 bg-white/15 p-7 shadow-2xl shadow-brand-900/25 backdrop-blur-2xl"

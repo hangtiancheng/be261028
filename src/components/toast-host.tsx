@@ -77,7 +77,7 @@ export class ToastHost extends UiElement {
 
   render() {
     return (
-      <div className="pointer-events-none fixed inset-x-0 top-16 z-[100] flex flex-col items-center gap-2 px-4">
+      <div className="pointer-events-none fixed inset-x-0 top-16 z-100 flex flex-col items-center gap-2 px-4">
         {this.items.map((t) => (
           <div
             key={String(t.id)}
