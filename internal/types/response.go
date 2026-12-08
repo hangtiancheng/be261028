@@ -1,7 +1,6 @@
 package types
 
-// ResponseCode mirrors com.buy.group.easy.types.enums.ResponseCode. Each code
-// carries a stable identifier plus a human readable message.
+// ResponseCode pairs a stable business code with a human-readable message.
 type ResponseCode struct {
 	Code string
 	Info string
@@ -20,7 +19,6 @@ var (
 	ResponseHTTPException  = newResponseCode("0005", "HTTP call exception")
 	ResponseRateLimiter    = newResponseCode("0006", "rate limited")
 
-	ResponseE0001 = newResponseCode("E0001", "no matching discount calculation service")
 	ResponseE0002 = newResponseCode("E0002", "no group-buy marketing config")
 	ResponseE0003 = newResponseCode("E0003", "group-buy activity intercepted by downgrade switch")
 	ResponseE0004 = newResponseCode("E0004", "group-buy activity intercepted by traffic cut-over")

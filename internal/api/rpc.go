@@ -19,7 +19,6 @@ const (
 	MethodDisableActivity           = "DisableActivity"
 	MethodQueryGroupBuyMarketConfig = "QueryGroupBuyMarketConfig"
 	MethodIndexMarketTrial          = "IndexMarketTrial"
-	MethodExecTagBatchJob           = "ExecTagBatchJob"
 )
 
 // TradeService method names.
@@ -36,12 +35,6 @@ type ActivityIdRequest struct {
 
 // EmptyRequest is used by parameter-less RPC methods such as GetActivityList.
 type EmptyRequest struct{}
-
-// TagBatchJobRequest triggers a crowd-tag batch job.
-type TagBatchJobRequest struct {
-	TagId   string `json:"tagId"`
-	BatchId string `json:"batchId"`
-}
 
 // Each reply embeds RPCResult so business outcomes (including business errors
 // with response codes) survive the RPC wire; Data carries the method payload.

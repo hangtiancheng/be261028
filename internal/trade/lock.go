@@ -7,7 +7,6 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// lockDynamicContext mirrors TradeLockRuleFilterFactory.DynamicContext.
 type lockDynamicContext struct {
 	groupBuyActivity   *GroupBuyActivityEntity
 	userTakeOrderCount int
@@ -17,8 +16,7 @@ type lockDynamicContext struct {
 // terminates the chain; returning (nil, nil) continues to the next filter.
 type lockFilter func(ctx context.Context, cmd *TradeLockRuleCommandEntity, dc *lockDynamicContext) (*TradeLockRuleFilterBackEntity, error)
 
-// LockRuleChain mirrors the legacy tradeRuleFilter business linked list:
-// ActivityUsability -> UserTakeLimit -> TeamStockOccupy.
+// LockRuleChain checks activity availability, participation limits and team capacity.
 type LockRuleChain struct {
 	repo *TradeRepository
 }
@@ -44,7 +42,7 @@ func (c *LockRuleChain) Apply(ctx context.Context, cmd *TradeLockRuleCommandEnti
 	return &TradeLockRuleFilterBackEntity{UserTakeOrderCount: dc.userTakeOrderCount}, nil
 }
 
-// activityUsability mirrors ActivityUsabilityRuleFilter (status + time window).
+// activityUsability checks the activity status and time window.
 func (c *LockRuleChain) activityUsability(ctx context.Context, cmd *TradeLockRuleCommandEntity, dc *lockDynamicContext) (*TradeLockRuleFilterBackEntity, error) {
 	log.Printf("[trade] lock rule filter - activity usability check userId:%s activityId:%d", cmd.UserId, cmd.ActivityId)
 	activity, err := c.repo.QueryGroupBuyActivityEntityByActivityId(ctx, cmd.ActivityId)
@@ -64,7 +62,6 @@ func (c *LockRuleChain) activityUsability(ctx context.Context, cmd *TradeLockRul
 	return nil, nil
 }
 
-// userTakeLimit mirrors UserTakeLimitRuleFilter.
 func (c *LockRuleChain) userTakeLimit(ctx context.Context, cmd *TradeLockRuleCommandEntity, dc *lockDynamicContext) (*TradeLockRuleFilterBackEntity, error) {
 	log.Printf("[trade] lock rule filter - user take-limit check userId:%s activityId:%d", cmd.UserId, cmd.ActivityId)
 	activity := dc.groupBuyActivity
@@ -80,7 +77,7 @@ func (c *LockRuleChain) userTakeLimit(ctx context.Context, cmd *TradeLockRuleCom
 	return nil, nil
 }
 
-// teamStockOccupy mirrors TeamStockOccupyRuleFilter (Redis stock pre-emption).
+// teamStockOccupy reserves team capacity in Redis.
 func (c *LockRuleChain) teamStockOccupy(ctx context.Context, cmd *TradeLockRuleCommandEntity, dc *lockDynamicContext) (*TradeLockRuleFilterBackEntity, error) {
 	log.Printf("[trade] lock rule filter - team stock check userId:%s activityId:%d", cmd.UserId, cmd.ActivityId)
 	// An empty teamId means opening a new team, so no stock limit applies.

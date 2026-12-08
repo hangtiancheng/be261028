@@ -8,16 +8,14 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// TradeTaskService mirrors the legacy TradeTaskService: it runs notify tasks
-// (HTTP callbacks or Kafka messages) and updates their status based on the result.
+// TradeTaskService dispatches notification tasks and records delivery status.
 type TradeTaskService struct {
 	repo     *TradeRepository
 	port     *TradePort
 	maxRetry int
 }
 
-// NewTradeTaskService wires the service. maxRetry is the notify_count threshold
-// above which a failing task is marked errored instead of retried (legacy used 4).
+// NewTradeTaskService sets the failure threshold for notification attempts.
 func NewTradeTaskService(repo *TradeRepository, port *TradePort, maxRetry int) *TradeTaskService {
 	if maxRetry <= 0 {
 		maxRetry = 4
@@ -29,16 +27,6 @@ func NewTradeTaskService(repo *TradeRepository, port *TradePort, maxRetry int) *
 func (s *TradeTaskService) ExecNotifyJob(ctx context.Context) (map[string]int, error) {
 	log.Printf("[trade] notify job - executing callback notify tasks")
 	tasks, err := s.repo.QueryUnExecutedNotifyTaskList(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return s.execNotifyJobList(ctx, tasks)
-}
-
-// ExecNotifyJobByTeamId runs the unexecuted notify task for a specific team.
-func (s *TradeTaskService) ExecNotifyJobByTeamId(ctx context.Context, teamId string) (map[string]int, error) {
-	log.Printf("[trade] notify job - executing callback notify for teamId:%s", teamId)
-	tasks, err := s.repo.QueryUnExecutedNotifyTaskListByTeamId(ctx, teamId)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +77,7 @@ func (s *TradeTaskService) execNotifyJobList(ctx context.Context, tasks []*Notif
 				}
 			}
 		default:
-			// NotifyTaskNull: lock not acquired or callback failed; leave pending.
+			// NotifyTaskPending: lock not acquired or callback failed; leave pending.
 			metrics.NotifyTasksTotal.WithLabelValues("null").Inc()
 		}
 	}

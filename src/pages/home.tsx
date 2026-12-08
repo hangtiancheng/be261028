@@ -1,14 +1,7 @@
 import { createRef, customElement, state, type Ref } from "@yukino.js/lit-jsx";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { animate, stagger } from "motion";
-import {
-  api,
-  deriveDiscountExpr,
-  friendlyError,
-  MARKET_PLAN_LABELS,
-  type MarketConfig,
-  type Team,
-} from "../lib/api";
+import { api, friendlyError, type MarketConfig, type Team } from "../lib/api";
 import { genAvatarArt, genProductArt, genQrArt } from "../lib/art";
 import { clearUsername, getUsername } from "../lib/auth";
 import { ICONS } from "../lib/icons";
@@ -26,12 +19,6 @@ import { CountDown } from "../components/countdown";
 
 const DEFAULT_GOODS_ID = "9890001";
 const DEMO_GOODS = ["9890001", "9890002"];
-
-const PRODUCT_TITLES: Record<string, string> = {
-  "9890001":
-    "Handwritten MyBatis: Progressive Source-Code Practice (Full-Color Edition)",
-  "9890002": "Two-Person Group-Buy Demo Goods — Marketing Showcase Kit",
-};
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -503,13 +490,13 @@ export class HomePage extends UiElement {
                               Group price
                             </span>
                           </div>
-                          <p className="mt-2 text-xs font-semibold text-brand-600">
-                            Save ¥{fmtPrice(d.goods.deductionPrice)}
-                          </p>
-                          {this.renderDiscount(d)}
+                          {d.goods.deductionPrice > 0 && (
+                            <p className="mt-2 text-xs font-semibold text-brand-600">
+                              Save ¥{fmtPrice(d.goods.deductionPrice)}
+                            </p>
+                          )}
                           <h1 className="mt-3 text-[15px] font-bold leading-snug text-zinc-900">
-                            {PRODUCT_TITLES[this.goodsId] ??
-                              `Demo goods ${this.goodsId}`}
+                            {d.goods.goodsName}
                           </h1>
                           {this.renderBuyButtons(d, "mt-5 hidden lg:flex")}
                         </section>
@@ -788,49 +775,6 @@ export class HomePage extends UiElement {
             Join
           </button>
         </div>
-      </div>
-    );
-  }
-
-  private renderDiscount(d: MarketConfig) {
-    const disc = d.groupBuyActivityDiscountVO?.groupBuyDiscount;
-    if (disc && (disc.discountName || disc.discountDesc || disc.marketExpr)) {
-      const plan = disc.marketPlan ?? "";
-      return (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-bold text-brand-600">
-            {plan
-              ? `${plan} · ${MARKET_PLAN_LABELS[plan] ?? "Discount"}`
-              : "Discount"}
-          </span>
-          {disc.discountName && (
-            <span className="text-xs font-semibold text-zinc-700">
-              {disc.discountName}
-            </span>
-          )}
-          {disc.discountDesc && disc.discountDesc !== disc.discountName && (
-            <span className="text-[11px] text-zinc-400">
-              {disc.discountDesc}
-            </span>
-          )}
-          {disc.marketExpr && (
-            <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
-              {disc.marketExpr}
-            </span>
-          )}
-        </div>
-      );
-    }
-    const { plan, expr, note } = deriveDiscountExpr(d.goods);
-    return (
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <span className="rounded-md bg-brand-50 px-2 py-1 text-[10px] font-bold text-brand-600">
-          {plan} · {MARKET_PLAN_LABELS[plan]}
-        </span>
-        <span className="text-xs font-semibold text-zinc-700">{expr}</span>
-        <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
-          {note}
-        </span>
       </div>
     );
   }

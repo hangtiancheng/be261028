@@ -2,8 +2,7 @@ package dcc
 
 import "testing"
 
-// TestIsCutRangeBoundaries pins the defect fix: the legacy <= comparison let
-// cutRange=0 admit bucket-0 users and made every setting off by one percent.
+// TestIsCutRangeBoundaries verifies that 0 admits nobody and 100 admits everyone.
 func TestIsCutRangeBoundaries(t *testing.T) {
 	users := []string{"u1", "yukino", "u2", "yukino01", "u3", "test", "u4"}
 
@@ -23,7 +22,7 @@ func TestIsCutRangeBoundaries(t *testing.T) {
 		}
 	}
 
-	// A non-numeric value falls back to the default 100 (matching the legacy behavior).
+	// A nonnumeric value uses the default of 100.
 	d = New("", map[string]string{KeyCutRange: "abc"})
 	for _, u := range users {
 		if !d.IsCutRange(u) {
@@ -69,7 +68,7 @@ func TestDefaultsAndOverrides(t *testing.T) {
 	if !d.IsDowngradeSwitch() {
 		t.Error("downgradeSwitch=1 should be on")
 	}
-	// cacheSwitch defaults to "0" (cache open, matching the legacy semantics).
+	// Cache reads are enabled by default.
 	if !d.IsCacheOpenSwitch() {
 		t.Error("default cacheSwitch should be open")
 	}

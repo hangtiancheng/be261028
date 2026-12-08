@@ -43,13 +43,13 @@ func requestDTOToEntity(req *api.ActivityManageRequestDTO) *activity.ActivityMan
 	}
 	if req.DiscountInfo != nil {
 		entity.DiscountInfo = &activity.DiscountInfo{
-			DiscountId:   req.DiscountInfo.DiscountId,
-			DiscountName: req.DiscountInfo.DiscountName,
-			DiscountDesc: req.DiscountInfo.DiscountDesc,
-			DiscountType: req.DiscountInfo.DiscountType,
-			MarketPlan:   req.DiscountInfo.MarketPlan,
-			MarketExpr:   req.DiscountInfo.MarketExpr,
-			TagId:        req.DiscountInfo.TagId,
+			DiscountId:         req.DiscountInfo.DiscountId,
+			DiscountName:       req.DiscountInfo.DiscountName,
+			DiscountDesc:       req.DiscountInfo.DiscountDesc,
+			DiscountType:       req.DiscountInfo.DiscountType,
+			DiscountMethod:     req.DiscountInfo.DiscountMethod,
+			DiscountExpression: req.DiscountInfo.DiscountExpression,
+			TagId:              req.DiscountInfo.TagId,
 		}
 	}
 	if req.SkuInfo != nil {
@@ -64,9 +64,7 @@ func requestDTOToEntity(req *api.ActivityManageRequestDTO) *activity.ActivityMan
 	return entity
 }
 
-// entityToResponseDTO converts the activity domain entity into the admin response
-// DTO. The legacy DTO exposes only scalar fields (plus discountId), so nested
-// discount/sku objects are intentionally not carried here.
+// entityToResponseDTO builds the admin response from the activity fields.
 func entityToResponseDTO(e *activity.ActivityManageEntity) *api.ActivityManageResponseDTO {
 	return &api.ActivityManageResponseDTO{
 		ActivityId:     e.ActivityId,

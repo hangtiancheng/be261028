@@ -7,7 +7,6 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// GoodsMarketRequestDTO mirrors com.buy.group.easy.api.dto.GoodsMarketRequestDTO.
 type GoodsMarketRequestDTO struct {
 	UserId  string `json:"userId"`
 	Source  string `json:"source"`
@@ -15,16 +14,15 @@ type GoodsMarketRequestDTO struct {
 	GoodsId string `json:"goodsId"`
 }
 
-// GoodsMarketResponseDTO mirrors com.buy.group.easy.api.dto.GoodsMarketResponseDTO.
 type GoodsMarketResponseDTO struct {
 	Goods         *Goods         `json:"goods"`
 	TeamList      []*Team        `json:"teamList"`
 	TeamStatistic *TeamStatistic `json:"teamStatistic"`
 }
 
-// Goods mirrors GoodsMarketResponseDTO.Goods. Note activityId is a string here,
-// matching the legacy DTO.
+// Goods contains the product and trial prices for the storefront.
 type Goods struct {
+	GoodsName      string      `json:"goodsName"`
 	GoodsId        string      `json:"goodsId"`
 	ActivityId     string      `json:"activityId"`
 	OriginalPrice  types.Money `json:"originalPrice"`
@@ -32,7 +30,6 @@ type Goods struct {
 	PayPrice       types.Money `json:"payPrice"`
 }
 
-// Team mirrors GoodsMarketResponseDTO.Team.
 type Team struct {
 	UserId             string         `json:"userId"`
 	TeamId             string         `json:"teamId"`
@@ -46,20 +43,14 @@ type Team struct {
 	OutTradeNo         string         `json:"outTradeNo"`
 }
 
-// TeamStatistic mirrors GoodsMarketResponseDTO.TeamStatistic.
 type TeamStatistic struct {
 	AllTeamCount         int `json:"allTeamCount"`
 	AllTeamCompleteCount int `json:"allTeamCompleteCount"`
 	AllTeamUserCount     int `json:"allTeamUserCount"`
 }
 
-// DifferenceDateTime2Str mirrors GoodsMarketResponseDTO.Team.differenceDateTime2Str:
-// it renders the remaining countdown between start and end as HH:MM:SS, returning
-// "Invalid time" for missing values and "Ended" once the window has passed.
-//
-// Defect fix: the legacy format applied %24 to the hours, silently dropping whole
-// days from windows longer than 24h (a 25h countdown showed as 01:00:00 and a 24h
-// one as 00:00:00). Windows of a day or more are now prefixed with "Nd ".
+// DifferenceDateTime2Str formats a countdown as HH:MM:SS with a day prefix for
+// windows of at least 24 hours. It also handles missing and expired windows.
 func DifferenceDateTime2Str(validStartTime, validEndTime time.Time) string {
 	if validStartTime.IsZero() || validEndTime.IsZero() {
 		return "Invalid time"

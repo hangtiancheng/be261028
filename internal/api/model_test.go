@@ -24,15 +24,13 @@ func TestDifferenceDateTime2Str(t *testing.T) {
 		t.Errorf("invalid countdown = %s, want Invalid time", got)
 	}
 
-	// Regression guard for the defect fix: countdowns longer than 24h must show
-	// the day component (the legacy %24 dropped whole days).
+	// Countdowns of at least 24 hours retain the day component.
 	if got := DifferenceDateTime2Str(base, base.Add(25*time.Hour+2*time.Minute+3*time.Second)); got != "1d 01:02:03" {
 		t.Errorf("countdown = %s, want 1d 01:02:03", got)
 	}
 	if got := DifferenceDateTime2Str(base, base.Add(72*time.Hour)); got != "3d 00:00:00" {
 		t.Errorf("countdown = %s, want 3d 00:00:00", got)
 	}
-	// Exactly 24 hours = 1 day (the legacy version mis-rendered it as 00:00:00, looking like "ended").
 	if got := DifferenceDateTime2Str(base, base.Add(24*time.Hour)); got != "1d 00:00:00" {
 		t.Errorf("countdown = %s, want 1d 00:00:00", got)
 	}

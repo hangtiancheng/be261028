@@ -41,7 +41,7 @@ dcc:
     cacheSwitch: "0"
 
 notify:
-  jobInterval: 20m # interval for the scheduled callback-notify job (replaces legacy cron 0 1/20 * * * *)
+  jobInterval: 20m # interval for notification retries
   jobLockKey: "be261028_notify_job_exec"
   httpLockWait: 3s
   httpLockLease: 30s

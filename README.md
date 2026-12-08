@@ -1,281 +1,116 @@
-# be261028 — Group-Buy Marketing System (Go microservices)
+# be261028
 
-A parity migration of the legacy **easy-group-buy** project (Java / Spring Boot
-monolith, DDD layering) into **Go microservices**. The tech stack is migrated to
-**yukino_http** (HTTP gateway), **yukino_rpc** (TCP RPC for inter-service calls),
-and **Kafka** (replacing RabbitMQ), reusing the local Docker MySQL / Redis /
-Prometheus / Grafana instances.
+A group-buy marketing system with activity administration, trial pricing, team
+orders, settlement, and refunds. The frontend uses Vite, Lit, and Tailwind CSS.
 
-> Project rename: `easy-group-buy` → `be261028`; the database was renamed to
-> `be261028` accordingly.
+## Services
 
----
+| Service  | Address                                             | Responsibilities                                                                                                                 |
+| -------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway  | `127.0.0.1:8091`                                    | Serves the frontend and HTTP API, routes requests to activity and trade over RPC, and publishes configuration updates to Redis   |
+| Activity | RPC `127.0.0.1:19001`, monitoring `127.0.0.1:19101` | Manages activities, quotes prices, evaluates crowd tags, and lists teams using MySQL and Redis                                   |
+| Trade    | RPC `127.0.0.1:19002`, monitoring `127.0.0.1:19102` | Requests trial pricing when locking orders, persists settlements and refunds, and dispatches notifications through HTTP or Kafka |
 
-## 1. Architecture
+The service entry points are in `cmd/`. The application and transport code live
+in `internal/`, service configuration in `configs/`, and the frontend in
+`src/`.
 
-The legacy system is a monolith. It is split into 3 microservices along the DDD
-bounded contexts, communicating over `yukino_rpc`, with `yukino_http` serving as
-the external HTTP gateway:
+## Run locally
 
-```
-                         ┌────────────────────────────┐
-   HTTP (yukino_http)    │           gateway          │  :8091
-   /api/v1/...  ───────> │  REST→RPC orchestration / │  /metrics /health
-                         │  rate limit / CORS         │
-                         └──────────┬─────────────────┘
-                    yukino_rpc      │        yukino_rpc
-                 ┌──────────────────┴───────────────────┐
-                 V                                      V
-      ┌────────────────────────┐              ┌───────────────────────┐
-      │        activity        │<─────────────│          trade        │
-      │ admin / trial tree /   │ lock-order   │ lock / settlement /   │
-      │ discounts / crowd tags │ trial calls  │ refund / notify tasks │
-      │        :19001          │              │        :19002         │
-      └───────┬────────────────┘              └───────┬───────────────┘
-              │                                       │
-        MySQL + Redis                          MySQL + Redis + Kafka
-```
+Use Go 1.26, Node.js, pnpm, MySQL 8, Redis, and Kafka. The local dependencies in
+`go.mod` and `package.json` expect the `yukino.go` and `yukino.js` repositories
+next to this checkout. The frontend expects a built `yukino.js/packages/lit-jsx`
+package. Check the MySQL, Redis, and Kafka addresses in `configs/` before
+starting the services.
 
-- **gateway**: `yukino_http` service. Replicates every REST endpoint of the
-  legacy `trigger` layer and orchestrates activity/trade as an RPC client.
-  Includes rate limiting, TraceId propagation, CORS, and Prometheus metrics.
-- **activity**: `yukino_rpc` server. Replicates `domain/activity` +
-  `domain/tag`: activity administration (CRUD), the marketing trial strategy
-  tree, discount calculators (ZJ/MJ/N/ZK), and crowd tags.
-- **trade**: `yukino_rpc` server. Replicates `domain/trade`: the
-  lock/settlement/refund rule chains, refund strategies, and notify tasks.
-  Calls back into activity via RPC for lock-time trial pricing. Kafka
-  producer/consumer (team-success / team-refund topics) plus the scheduled
-  callback notify job.
+Initialize a fresh development database with
+`deployments/sql/be261028.sql`. The script drops and recreates tables, so run it
+against a disposable database. For the local Docker MySQL container configured
+in the Makefile, use `make init-db`.
 
-### Technology mapping
+Open a terminal for each service and start them in this order.
 
-| Legacy (Java/Spring Boot)          | New (Go)                                                             |
-| ---------------------------------- | -------------------------------------------------------------------- |
-| Spring MVC controllers             | yukino_http (gateway)                                                |
-| In-process calls (monolith)        | yukino_rpc (gateway ↔ activity ↔ trade)                              |
-| RabbitMQ (topic exchange)          | Kafka (`team_success` / `team_refund` topics)                        |
-| MyBatis + MySQL                    | GORM (`gorm.io/gorm` + `gorm.io/driver/mysql`)                       |
-| Redisson                           | go-redis/v9 (bitmaps, distributed locks, counters)                   |
-| BigDecimal                         | shopspring/decimal + `types.Money`                                   |
-| SnakeYAML (Spring configuration)   | goccy/go-yaml                                                        |
-| Static HTML/JS/CSS pages           | Vite + Lit 3 + @yukino.js/lit-jsx + Tailwind v4 + motion (repo root) |
-| DCC dynamic config (Redis pub/sub) | `infra/dcc` (Redis pub/sub)                                          |
-| Actuator + Micrometer              | prometheus/client_golang (`/metrics`)                                |
-| CompletableFuture parallel trials  | goroutines + sync.WaitGroup                                          |
-
----
-
-## 2. Directory layout
-
-```
-be261028/
-├── cmd/{gateway,activity,trade}/main.go   # service entry points
-├── internal/
-│   ├── api/          # REST/RPC contract DTOs + cross-service value objects (incl. Money)
-│   ├── types/        # enums / response codes / errors / Java-compat helpers (hashCode/split) / JSONTime / Money
-│   ├── config/       # YAML configuration (goccy/go-yaml)
-│   ├── bootstrap/    # startup helpers (signals, RPC lifecycle)
-│   ├── infra/
-│   │   ├── db/       # GORM connection (parseTime+loc+clientFoundRows+TranslateError)
-│   │   ├── redisx/   # Redis wrapper (JSON cache/counters/SETNX/bitmaps/distributed locks)
-│   │   ├── kafkax/   # Kafka producer/consumer + EnsureTopics
-│   │   ├── dcc/      # dynamic config center (Redis pub/sub)
-│   │   └── metrics/  # Prometheus /metrics + /health
-│   ├── dao/          # GORM POs (TableName bindings) + queries (semantics aligned with MyBatis mappers)
-│   ├── activity/     # activity domain: repository / trial tree / discounts / admin / crowd tags
-│   ├── trade/        # trade domain: repository / lock / settlement / refund / notify / strategies
-│   ├── rpc/          # yukino_rpc server implementations + client wrappers
-│   └── gateway/      # yukino_http handlers + middleware
-├── src/{lib,components,pages}         # frontend (Vite + Lit + lit-jsx + Tailwind + motion): api/auth/router/toast/art + login/home/admin pages
-├── index.html                         # frontend entry page (Vite)
-├── dist/                              # pnpm build output, served statically by the gateway webDir
-├── configs/{gateway,activity,trade}.yaml
-├── deployments/sql/be261028.sql           # schema + seed data
-└── deployments/prometheus/scrape-example.yml
+```sh
+make run-activity
+make run-trade
+make run-gateway
 ```
 
----
+Run the Vite development server with `pnpm install` and `pnpm dev`. It proxies
+`/api` to the gateway. Use `pnpm build` to generate `dist/` for serving directly
+from the gateway at `http://127.0.0.1:8091`.
 
-## 3. Running
+The frontend offers demo sign-in at `#/login`, product pricing and team orders
+at `#/`, and activity administration at `#/admin`. Use `#/?goodsId=9890002`
+to open the seeded two-person activity.
 
-Prerequisites: the local Docker stack (`mysql / redis / kafka / prometheus /
-grafana`) is up — see `~/github/hangtiancheng/docker-compose.yml`.
+## Discounts
 
-```bash
-# 1) Initialize the database (creates the be261028 schema + seed data)
-make init-db
+An activity write can include a `discountInfo` object with `discountMethod` and
+`discountExpression`. Set the expression as a string. The same method IDs are
+stored in MySQL and used in the admin form.
 
-# 2) Start the three services in dependency order (go run recommended, see note below)
-make run-activity    # :19001
-make run-trade       # :19002
-make run-gateway     # :8091
+| Method                 | Example expression | Pricing rule                                            |
+| ---------------------- | ------------------ | ------------------------------------------------------- |
+| `FIXED_AMOUNT_OFF`     | `"20"`             | Subtract 20 from the original price                     |
+| `THRESHOLD_AMOUNT_OFF` | `"100,20"`         | Subtract 20 when the original price is at least 100     |
+| `FIXED_PRICE`          | `"80"`             | Charge 80                                               |
+| `PERCENTAGE_DISCOUNT`  | `"0.8"`            | Charge 80% of the original price, equivalent to 20% off |
 
-# Or build first (includes codesign re-signing)
-make build
-./bin/activity -config configs/activity.yaml
-./bin/trade    -config configs/trade.yaml
-./bin/gateway  -config configs/gateway.yaml
+The storefront displays the payable price and savings returned by the trial.
+A crowd-tag discount requires membership in the configured tag. Redis stores a
+bitmap for each tag, keyed by tag ID, with offsets defined by `CrowdTagOffset`
+in `internal/types/tag_bitmap.go`. An unset bit means the user is outside the
+tag.
 
-# Stop all services
-make stop
-```
+## HTTP API
 
-> **Environment note**: this machine runs an enterprise security agent (EDR)
-> plus macOS AMFI, which verify the ad-hoc signatures of binaries under `bin/`
-> and **intermittently SIGKILL** them. `go run` (temp-directory binaries) is
-> unaffected, so `make run-*` is recommended. `make build` applies
-> `codesign --force -s - --options runtime` as a best-effort workaround.
+| Method | Path                                              | Purpose                                |
+| ------ | ------------------------------------------------- | -------------------------------------- |
+| POST   | `/api/v1/admin/activity/create`                   | Create an activity                     |
+| POST   | `/api/v1/admin/activity/update`                   | Update an activity                     |
+| POST   | `/api/v1/admin/activity/delete/:activityId`       | Delete an activity                     |
+| GET    | `/api/v1/admin/activity/detail/:activityId`       | Get activity details                   |
+| GET    | `/api/v1/admin/activity/list`                     | List activities                        |
+| POST   | `/api/v1/admin/activity/enable/:activityId`       | Enable an activity                     |
+| POST   | `/api/v1/admin/activity/disable/:activityId`      | Disable an activity                    |
+| GET    | `/api/v1/gbm/dcc/update_config?key=&value=`       | Publish a dynamic configuration update |
+| POST   | `/api/v1/gbm/index/query_group_buy_market_config` | Quote a price and list active teams    |
+| POST   | `/api/v1/gbm/trade/lock_market_pay_order`         | Reserve a team slot and lock an order  |
+| POST   | `/api/v1/gbm/trade/settlement_market_pay_order`   | Settle an order                        |
+| POST   | `/api/v1/gbm/trade/refund_market_pay_order`       | Refund an order                        |
+| POST   | `/api/v1/test/group_buy_notify`                   | Receive the storefront demo callback   |
 
-Ports: gateway `8091` (also /metrics, /health); activity RPC `19001` / metrics
-`19101`; trade RPC `19002` / metrics `19102`.
+For an order lock, set `notifyConfigVO.notifyType` to `HTTP` with a `notifyUrl`,
+or use `KAFKA` to publish completion to the configured team success topic.
+Money fields are JSON numbers with two decimal places.
 
-### Frontend (repo root)
+## Kafka and configuration
 
-The frontend is rebuilt as a Vite project at the repository root: Vite + TypeScript +
-Lit 3 + `@yukino.js/lit-jsx` (JSX-style components) + TailwindCSS v4 (no
-hand-written CSS) + motion animations. It uses no image resources at all — all
-visuals (goods art, avatars) are generated programmatically in `src/lib/art.ts`.
+| Default topic           | Purpose                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `be261028_team_success` | Publishes the settlement event once the team forms when configured for Kafka delivery |
+| `be261028_team_refund`  | Publishes refund events for the trade service to recover eligible stock               |
 
-```bash
-pnpm install
-pnpm dev      # http://127.0.0.1:5173, /api proxied to the gateway on 8091
-pnpm build    # outputs dist (tsc --noEmit + vite build)
-```
+Set broker addresses and topics in `configs/trade.yaml`. The trade service
+records notification tasks in MySQL and periodically processes pending and
+retryable tasks.
 
-In production mode the gateway serves `dist` directly
-(`service.webDir: dist` in `configs/gateway.yaml`), so the frontend
-and API are same-origin and no extra routing configuration is needed.
+Dynamic configuration includes `downgradeSwitch`, `cutRange`, `scBlacklist`,
+and `cacheSwitch`. With a `cutRange` between 0 and 100, stable FNV-1a user
+buckets determine admission. Changing the hash changes which users are admitted
+at intermediate settings.
 
-Pages: `#/login` login (cookie `username`, frontend-only, parity with the
-legacy page), `#/` goods detail + group-buy teams (live countdowns,
-start/join team → lock order → pay → settlement, refunds, and unpaid-order
-resume), `#/admin` activity CRUD / enable / disable + DCC dynamic-config panel.
-The home page accepts `?goodsId=` to pick the goods (default `9890001`;
-`9890002` is the seeded two-person team demo activity with a visible team
-list).
+## Verification and monitoring
 
-### Verification
-
-```bash
-make test            # unit tests (discounts / trial tree / rule chains / hashCode / Money / JSONTime, ...)
+```sh
+make test
 make vet
+pnpm build
 curl http://127.0.0.1:8091/health
 ```
 
----
-
-## 4. REST API (parity with the legacy project)
-
-| Method | Path                                              | Description                               |
-| ------ | ------------------------------------------------- | ----------------------------------------- |
-| POST   | `/api/v1/admin/activity/create`                   | Create activity                           |
-| POST   | `/api/v1/admin/activity/update`                   | Update activity                           |
-| POST   | `/api/v1/admin/activity/delete/:activityId`       | Delete activity                           |
-| GET    | `/api/v1/admin/activity/detail/:activityId`       | Activity detail                           |
-| GET    | `/api/v1/admin/activity/list`                     | Activity list                             |
-| POST   | `/api/v1/admin/activity/enable/:activityId`       | Enable activity                           |
-| POST   | `/api/v1/admin/activity/disable/:activityId`      | Disable activity                          |
-| GET    | `/api/v1/gbm/dcc/update_config?key=&value=`       | Update dynamic config                     |
-| POST   | `/api/v1/gbm/index/query_group_buy_market_config` | Home-page marketing config (rate limited) |
-| POST   | `/api/v1/gbm/trade/lock_market_pay_order`         | Lock a marketing pay order                |
-| POST   | `/api/v1/gbm/trade/settlement_market_pay_order`   | Settle a marketing pay order              |
-| POST   | `/api/v1/gbm/trade/refund_market_pay_order`       | Refund a marketing pay order              |
-| POST   | `/api/v1/test/group_buy_notify`                   | Simulated third-party callback receiver   |
-
-> The legacy `AdminController` actually maps to `/api/v1/admin/` (the legacy
-> README claimed `/api/v1/gbm/admin/`, which never matched the code); this
-> implementation follows the code.
-
-Money is always serialized with two decimal places (e.g. `100.00`), matching
-the legacy Jackson + BigDecimal behavior.
-
-### Kafka topics (replacing RabbitMQ)
-
-| Topic                   | Description                                                                 |
-| ----------------------- | --------------------------------------------------------------------------- |
-| `be261028_team_success` | Team-formed notification (published on settlement completion)               |
-| `be261028_team_refund`  | Refund notification (published on refund; the consumer restores lock stock) |
-
----
-
-## 5. Legacy defects fixed during the migration
-
-1. **Broken refund stock-recovery chain (critical)**: the legacy project
-   published refund MQ messages but had **no consumer** — `restoreTeamLockStock`
-   was dead code, so lock stock was never restored after refunds. The new
-   implementation wires a `team_refund` Kafka consumer to the recovery logic
-   (`refund2AddRecovery`).
-2. **notify_task unique constraint error**: the legacy table had a unique
-   constraint on `team_id`, but one team produces several callback tasks
-   (settlement + one per refund), causing insert conflicts and transaction
-   rollbacks. The constraint is removed; tasks are updated by auto-increment
-   `id` instead.
-3. **Non-idempotent repeat refunds**: the legacy `DataNodeFilter` raised
-   `E0107` before the idempotency check, making the `REPEAT` branch of
-   `UniqueRefundNodeFilter` unreachable. Repeat refunds now return the
-   idempotent `REPEAT` result.
-4. **Redis cache never invalidated**: legacy activity/discount cache entries had
-   no TTL and admin changes never cleared them, so disabling/updating an
-   activity had no effect. The new implementation invalidates eagerly on
-   update/enable/disable/delete and also applies a 30-minute TTL as defence in
-   depth.
-5. **Non-transactional multi-table writes**: legacy `saveActivity` /
-   `updateActivity` wrote several tables without a transaction and could leave
-   orphan rows. Writes are now wrapped in transactions.
-6. **SC mapping query defect**: legacy `getActivityById` used a query that
-   filters by `goods_id` while passing an `activity_id`, so `skuInfo` could
-   never be loaded. The correct activity-id-based query is provided.
-7. **MySQL row-count semantics**: Go MySQL drivers default to "rows changed"
-   while legacy JDBC reports "rows matched", spurious zero-row failures on
-   same-second updates. The GORM DSN sets `clientFoundRows=true` to align with
-   JDBC.
-8. **Money precision**: `types.Money` (shopspring/decimal) serializes with a
-   fixed two-decimal format, matching legacy BigDecimal.
-9. **Team stock occupancy leak**: a failed lock order left the Redis team-stock
-   counter occupied forever (no TTL, no recovery). Occupied stock is now
-   restored on failure and bounded by a TTL aligned with the team validity
-   window.
-10. **Duplicate settlement callbacks double-counted**: a repeated settlement
-    callback re-ran the status update and double-incremented the team's
-    `complete_count`, completing teams with fewer real payments than the
-    target. Repeat settlements now return success idempotently.
-11. **SC lookup ignored source/channel**: the legacy goods→activity lookup
-    matched `goods_id` alone and could resolve a foreign source/channel. The
-    lookup now includes source + channel.
-12. **Random team sampling could return empty**: the legacy sample was
-    truncated before teams were de-duplicated, so two orders of the same team
-    could consume both slots and hide joinable teams. Briefs are collapsed to
-    one row per team before sampling.
-13. **cutRange off-by-one**: the legacy `<=` comparison let `cutRange=N` admit
-    N+1 percent of users and made `cutRange=0` unable to cut all traffic. The
-    comparison is now `<`, an exact percentage.
-14. **tag_scope misclassification**: the legacy check only looked at fixed
-    string positions; a lone `"2"` or reversed `"2,1"` was misclassified.
-    Membership is now checked with substring containment.
-15. **Unbounded trial fan-out**: the home-page trial waited on parallel
-    discount calculations with no timeout. A bounded context (3s) now caps the
-    fan-out.
-16. **Validation message/field mismatch**: legacy SKU validation reported the
-    opposite field's label (blank source → "channel must not be empty").
-    Messages now match the field being validated.
-17. **notify_task payload overflow**: `parameter_json` widened from
-    varchar(256) to varchar(1024) (the team message grows with member count and
-    large teams rolled back the whole settlement transaction); `notify_url`
-    aligned to varchar(512) with `group_buy_order`.
-
-The legacy dynamic-config capabilities are all preserved and replicated:
-downgrade switch (`downgradeSwitch`), traffic cut (`cutRange`), channel
-blacklist (`scBlacklist`), and cache switch (`cacheSwitch`) — see `infra/dcc`.
-
----
-
-## 6. Monitoring
-
-- All three services expose Prometheus `/metrics` and `/health`.
-- See `deployments/prometheus/scrape-example.yml` for the scrape configuration
-  (append it to the local Prometheus `scrape_configs`). Grafana already has the
-  Prometheus data source configured.
-- Business metrics: `be261028_http_requests_total`,
-  `be261028_rpc_calls_total`, `be261028_trade_ops_total`,
-  `be261028_notify_tasks_total`, `be261028_kafka_messages_total`.
+All three services expose Prometheus metrics and health probes. See
+`deployments/prometheus/scrape-example.yml` for the scrape targets. Business
+metrics cover HTTP and RPC requests, trade operations, notification tasks, and
+Kafka messages.

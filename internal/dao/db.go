@@ -7,8 +7,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrNotFound is returned by single-row queries that matched nothing. Callers map
-// it to nil where the legacy code returned null.
+// ErrNotFound indicates that a single-row query matched no records.
 var ErrNotFound = errors.New("dao: no rows found")
 
 // DAO bundles the GORM queries for the be261028 schema.

@@ -68,8 +68,7 @@ func TestRateLimiterBlocksWithinInterval(t *testing.T) {
 	}
 }
 
-// TestRateLimiterEvictsExpiredEntries pins the defect fix: the legacy limiter
-// kept an ever-growing map. Expired entries must be swept so memory is bounded.
+// TestRateLimiterEvictsExpiredEntries verifies that expired keys are swept.
 func TestRateLimiterEvictsExpiredEntries(t *testing.T) {
 	rl := NewRateLimiter(10 * time.Millisecond)
 	for i := 0; i < 100; i++ {

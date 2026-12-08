@@ -15,6 +15,3 @@ dist/
 # Tool caches
 .claude/
 *.pid
-
-# Legacy reference project (source of the migration; separate repo, not part of be261028)
-/.legacy/

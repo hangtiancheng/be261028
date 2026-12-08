@@ -10,38 +10,28 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// marketFanoutTimeout bounds the concurrent activity/SKU load in the Market node.
-//
-// Defect fix (legacy defect 9): the Java version awaited the CompletableFuture
-// fan-out with join(), which had no overall deadline, so a hung downstream could
-// pin the request thread indefinitely. Both branches honour ctx, so capping the
-// context here guarantees wg.Wait() returns within this bound.
+// marketFanoutTimeout bounds concurrent activity and SKU reads.
 const marketFanoutTimeout = 3 * time.Second
 
-// TrialService implements the legacy trial strategy tree
-// (Root -> Switch -> Market -> Tag -> End, with Error as the fallback branch).
-// The Java version routes through AbstractMultiThreadStrategyRouter nodes; here the
-// same decisions are expressed as sequential steps, with the Market node loading
-// the activity config and SKU concurrently (mirroring the CompletableFuture fan-out).
+// TrialService quotes the payable price and evaluates eligibility for a group buy.
 type TrialService struct {
-	repo      *ActivityRepository
-	discounts *DiscountRegistry
+	repo *ActivityRepository
 }
 
 // NewTrialService wires a TrialService.
-func NewTrialService(repo *ActivityRepository, discounts *DiscountRegistry) *TrialService {
-	return &TrialService{repo: repo, discounts: discounts}
+func NewTrialService(repo *ActivityRepository) *TrialService {
+	return &TrialService{repo: repo}
 }
 
-// IndexMarketTrial mirrors IIndexGroupBuyMarketService.indexMarketTrial.
+// IndexMarketTrial computes the price and eligibility for the requested product.
 func (s *TrialService) IndexMarketTrial(ctx context.Context, req *api.MarketProductEntity) (*api.TrialBalanceEntity, error) {
-	// RootNode: parameter validation.
+	// Validate the request.
 	if types.IsBlank(req.UserId) || types.IsBlank(req.GoodsId) ||
 		types.IsBlank(req.Source) || types.IsBlank(req.Channel) {
 		return nil, types.NewAppError(types.ResponseIllegalParam)
 	}
 
-	// SwitchNode: downgrade + traffic cut.
+	// Apply the dynamic traffic settings.
 	if s.repo.DowngradeSwitch() {
 		log.Printf("[activity] group-buy downgraded, intercepting request userId:%s", req.UserId)
 		return nil, types.NewAppError(types.ResponseE0003)
@@ -51,8 +41,7 @@ func (s *TrialService) IndexMarketTrial(ctx context.Context, req *api.MarketProd
 		return nil, types.NewAppError(types.ResponseE0004)
 	}
 
-	// MarketNode.multiThread: load activity config and SKU concurrently, bounded by
-	// marketFanoutTimeout so a hung downstream cannot pin the request (legacy defect 9).
+	// Load the activity configuration and SKU concurrently.
 	ctx, cancel := context.WithTimeout(ctx, marketFanoutTimeout)
 	defer cancel()
 
@@ -67,7 +56,6 @@ func (s *TrialService) IndexMarketTrial(ctx context.Context, req *api.MarketProd
 		defer wg.Done()
 		vo, err := s.loadActivityConfig(ctx, req)
 		if err != nil {
-			// The legacy activity branch swallowed errors into null (-> ErrorNode E0002).
 			log.Printf("[activity] async activity config query failed: %v", err)
 			vo = nil
 		}
@@ -82,28 +70,34 @@ func (s *TrialService) IndexMarketTrial(ctx context.Context, req *api.MarketProd
 		return nil, skuErr
 	}
 
-	// MarketNode.doApply + routing: missing config/SKU routes to ErrorNode.
+	// Pricing requires a matching activity, discount and SKU.
 	if activityVO == nil || activityVO.GroupBuyDiscount == nil || skuVO == nil {
-		return s.errorNode(req, activityVO, skuVO)
+		log.Printf("[activity] goods have no group-buy marketing config goodsId:%s", req.GoodsId)
+		return nil, types.NewAppError(types.ResponseE0002)
 	}
 
 	discount := activityVO.GroupBuyDiscount
-	calculator, ok := s.discounts.Get(discount.MarketPlan)
-	if !ok {
-		log.Printf("[activity] no discount calculator for market plan %s; supported plans: %v", discount.MarketPlan, s.discounts.Plans())
-		return nil, types.NewAppError(types.ResponseE0001)
+	payPrice := skuVO.OriginalPrice.Decimal
+	eligible := true
+	var err error
+	if discount.DiscountType == types.DiscountTypeTag {
+		eligible, err = s.repo.IsTagCrowdRange(ctx, discount.TagId, req.UserId)
+		if err != nil {
+			return nil, err
+		}
 	}
-
-	payPrice, err := calculator.Calculate(ctx, req.UserId, skuVO.OriginalPrice.Decimal, discount)
-	if err != nil {
-		return nil, err
+	if eligible {
+		payPrice, err = discountPrice(discount.DiscountMethod, discount.DiscountExpression, payPrice)
+		if err != nil {
+			return nil, err
+		}
 	}
 	deductionPrice := skuVO.OriginalPrice.Sub(payPrice)
 
-	// TagNode: visibility / participation.
+	// Check the activity’s crowd tag scope.
 	visible, enable := s.tagNode(ctx, req, activityVO)
 
-	// EndNode: assemble the trial result.
+	// Return the quote and participation settings.
 	return &api.TrialBalanceEntity{
 		GoodsId:                    skuVO.GoodsId,
 		GoodsName:                  skuVO.GoodsName,
@@ -136,20 +130,7 @@ func (s *TrialService) loadActivityConfig(ctx context.Context, req *api.MarketPr
 	return s.repo.QueryGroupBuyActivityDiscountVO(ctx, *activityId)
 }
 
-// errorNode mirrors ErrorNode: without config or SKU the goods have no group-buy
-// marketing (E0002).
-func (s *TrialService) errorNode(req *api.MarketProductEntity, activityVO *api.GroupBuyActivityDiscountVO, skuVO *api.SkuVO) (*api.TrialBalanceEntity, error) {
-	if activityVO == nil || skuVO == nil {
-		log.Printf("[activity] goods have no group-buy marketing config goodsId:%s", req.GoodsId)
-		return nil, types.NewAppError(types.ResponseE0002)
-	}
-	// Unreachable in practice (a non-nil activityVO always carries a discount), but
-	// preserved for parity with the legacy ErrorNode's empty-result branch.
-	return &api.TrialBalanceEntity{}, nil
-}
-
-// tagNode mirrors TagNode: derives visible/enable from the tag scope and crowd
-// membership.
+// tagNode evaluates visibility and participation against the crowd tag.
 func (s *TrialService) tagNode(ctx context.Context, req *api.MarketProductEntity, activityVO *api.GroupBuyActivityDiscountVO) (bool, bool) {
 	tagId := activityVO.TagId
 	visible := activityVO.IsVisible()

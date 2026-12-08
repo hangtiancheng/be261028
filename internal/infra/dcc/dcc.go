@@ -3,6 +3,7 @@ package dcc
 import (
 	"context"
 	"encoding/json"
+	"hash/fnv"
 	"log"
 	"strconv"
 	"strings"
@@ -12,8 +13,7 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// Config keys managed by the dynamic config center. They mirror the legacy
-// @DCCValue fields in DCCService.
+// Keys managed by the dynamic config center.
 const (
 	KeyDowngradeSwitch = "downgradeSwitch"
 	KeyCutRange        = "cutRange"
@@ -21,7 +21,7 @@ const (
 	KeyCacheSwitch     = "cacheSwitch"
 )
 
-// DefaultValues mirrors the legacy @DCCValue defaults.
+// DefaultValues defines the startup defaults for dynamic config.
 var DefaultValues = map[string]string{
 	KeyDowngradeSwitch: "0",
 	KeyCutRange:        "100",
@@ -29,16 +29,13 @@ var DefaultValues = map[string]string{
 	KeyCacheSwitch:     "0",
 }
 
-// AttributeVO mirrors cn.bugstack.wrench.dynamic.config.center AttributeVO, the
-// message published on the config topic.
+// AttributeVO carries one configuration change over Redis pub/sub.
 type AttributeVO struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 }
 
-// DCC is the dynamic config center. It holds the current config values in memory,
-// subscribes to a Redis pub/sub topic for live updates, and exposes the same
-// derived predicates the legacy DCCService provided.
+// DCC stores dynamic settings in memory and applies updates received over Redis pub/sub.
 type DCC struct {
 	mu     sync.RWMutex
 	values map[string]string
@@ -77,19 +74,14 @@ func (d *DCC) Update(key, value string) {
 	d.values[key] = value
 }
 
-// IsDowngradeSwitch mirrors DCCService.isDowngradeSwitch ("1" == downgradeSwitch).
+// IsDowngradeSwitch reports whether the group-buy flow is suspended.
 func (d *DCC) IsDowngradeSwitch() bool { return d.Get(KeyDowngradeSwitch) == "1" }
 
-// IsCacheOpenSwitch mirrors DCCService.isCacheOpenSwitch ("0" == cacheSwitch).
+// IsCacheOpenSwitch reports whether activity reads use Redis caching.
 func (d *DCC) IsCacheOpenSwitch() bool { return d.Get(KeyCacheSwitch) == "0" }
 
-// IsCutRange mirrors DCCService.isCutRange: bucket the user by the absolute Java
-// string hash mod 100 and compare against the configured percentage.
-//
-// Defect fix: the legacy comparison used <=, so cutRange=N actually admitted
-// N+1 percent of users and cutRange=0 could not cut all traffic (bucket 0 still
-// passed). With < the config is an exact percentage: 0 admits nobody, 100 admits
-// everyone.
+// IsCutRange compares a stable FNV-1a user bucket against the admission percentage.
+// A value of 0 admits nobody, and 100 admits everyone.
 func (d *DCC) IsCutRange(userID string) bool {
 	cutRange := d.Get(KeyCutRange)
 	n, err := strconv.Atoi(strings.TrimSpace(cutRange))
@@ -97,13 +89,12 @@ func (d *DCC) IsCutRange(userID string) bool {
 		// Fail open like the default (100) when the value is not a number.
 		n = 100
 	}
-	hash := types.JavaAbs(types.JavaStringHashCode(userID))
-	lastTwo := int(hash % 100)
-	return lastTwo < n
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(userID))
+	return int(hash.Sum32()%100) < n
 }
 
-// IsSCBlackIntercept mirrors DCCService.isSCBlackIntercept: true when source+channel
-// appears in the comma-separated blacklist.
+// IsSCBlackIntercept checks the source and channel against the configured blacklist.
 func (d *DCC) IsSCBlackIntercept(source, channel string) bool {
 	blacklist := d.Get(KeySCBlacklist)
 	if blacklist == "" {

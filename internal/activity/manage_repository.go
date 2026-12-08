@@ -13,10 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// ActivityManageRepository mirrors the legacy ActivityManageRepository (write side
-// of activity administration). Multi-table writes are wrapped in a transaction so
-// a partial failure cannot leave orphaned rows (the legacy version was
-// non-transactional, a latent defect).
+// ActivityManageRepository writes activity and related records in one transaction.
 type ActivityManageRepository struct {
 	db    *gorm.DB
 	dao   *dao.DAO
@@ -28,10 +25,7 @@ func NewActivityManageRepository(db *gorm.DB, d *dao.DAO, redis *redisx.RedisSer
 	return &ActivityManageRepository{db: db, dao: d, redis: redis}
 }
 
-// invalidateCache drops the cached activity/discount configs so an admin change
-// takes effect immediately. Defect fix: the legacy system cached these forever and
-// never invalidated on update/enable/disable/delete, so e.g. disabling an activity
-// had no effect on the trial path until the process restarted.
+// invalidateCache drops the cached pricing configuration after an admin write.
 func (r *ActivityManageRepository) invalidateCache(ctx context.Context, activityId int64, discountId string) {
 	if r.redis == nil {
 		return
@@ -95,9 +89,7 @@ func (r *ActivityManageRepository) SaveActivity(ctx context.Context, entity *Act
 	return entity, nil
 }
 
-// UpdateActivity updates an existing activity and its related rows. The existing
-// tag_id/tag_scope are preserved because the admin contract does not carry them
-// (the legacy update blanked them out, a defect).
+// UpdateActivity updates an activity and related records while preserving its crowd tag scope.
 func (r *ActivityManageRepository) UpdateActivity(ctx context.Context, entity *ActivityManageEntity) (*ActivityManageEntity, error) {
 	existing, err := r.dao.QueryGroupBuyActivityByActivityId(ctx, r.db, entity.ActivityId)
 	if errors.Is(err, dao.ErrNotFound) {
@@ -152,8 +144,7 @@ func (r *ActivityManageRepository) UpdateActivity(ctx context.Context, entity *A
 	return entity, nil
 }
 
-// DeleteActivity removes the channel mapping and the activity. Discount and sku
-// rows are intentionally kept (they may be shared), matching the legacy behaviour.
+// DeleteActivity removes the activity and its channel mapping. Discounts and SKUs may be shared.
 func (r *ActivityManageRepository) DeleteActivity(ctx context.Context, activityId int64) (bool, error) {
 	if _, err := r.dao.QueryGroupBuyActivityByActivityId(ctx, r.db, activityId); errors.Is(err, dao.ErrNotFound) {
 		return false, fmt.Errorf("activity not found: %d", activityId)
@@ -184,8 +175,7 @@ func (r *ActivityManageRepository) DeleteActivity(ctx context.Context, activityI
 	return true, nil
 }
 
-// GetActivityById loads an activity with its discount and sku (the sku relation is
-// resolved by activity id, fixing the legacy query that filtered by a null goods id).
+// GetActivityById loads an activity with its discount and SKU.
 func (r *ActivityManageRepository) GetActivityById(ctx context.Context, activityId int64) (*ActivityManageEntity, error) {
 	activityPO, err := r.dao.QueryGroupBuyActivityByActivityId(ctx, r.db, activityId)
 	if errors.Is(err, dao.ErrNotFound) {
@@ -283,25 +273,25 @@ func activityPOToEntity(po *dao.GroupBuyActivity) *ActivityManageEntity {
 
 func discountInfoToPO(info *DiscountInfo) *dao.GroupBuyDiscount {
 	return &dao.GroupBuyDiscount{
-		DiscountId:   info.DiscountId,
-		DiscountName: info.DiscountName,
-		DiscountDesc: info.DiscountDesc,
-		DiscountType: info.DiscountType,
-		MarketPlan:   info.MarketPlan,
-		MarketExpr:   info.MarketExpr,
-		TagId:        nullString(info.TagId),
+		DiscountId:         info.DiscountId,
+		DiscountName:       info.DiscountName,
+		DiscountDesc:       info.DiscountDesc,
+		DiscountType:       info.DiscountType,
+		DiscountMethod:     info.DiscountMethod,
+		DiscountExpression: info.DiscountExpression,
+		TagId:              nullString(info.TagId),
 	}
 }
 
 func discountPOToInfo(po *dao.GroupBuyDiscount) *DiscountInfo {
 	return &DiscountInfo{
-		DiscountId:   po.DiscountId,
-		DiscountName: po.DiscountName,
-		DiscountDesc: po.DiscountDesc,
-		DiscountType: po.DiscountType,
-		MarketPlan:   po.MarketPlan,
-		MarketExpr:   po.MarketExpr,
-		TagId:        po.TagId.String,
+		DiscountId:         po.DiscountId,
+		DiscountName:       po.DiscountName,
+		DiscountDesc:       po.DiscountDesc,
+		DiscountType:       po.DiscountType,
+		DiscountMethod:     po.DiscountMethod,
+		DiscountExpression: po.DiscountExpression,
+		TagId:              po.TagId.String,
 	}
 }
 

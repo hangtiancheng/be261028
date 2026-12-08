@@ -1,10 +1,5 @@
-// Command trade runs the be261028 trade microservice: a yukino_rpc server for
-// order locking, settlement and refunds, a Kafka producer/consumer pair replacing
-// the legacy RabbitMQ topics, and the scheduled notify-task job.
-//
-// Defect fix: the legacy project published team-refund messages but never consumed
-// them, so restoreTeamLockStock was dead code and refunded team stock was never
-// recovered. This service consumes the team-refund topic and closes that loop.
+// Command trade serves order locking, settlement and refunds over RPC.
+// It dispatches notification tasks and consumes Kafka refund events to restore stock.
 package main
 
 import (
@@ -101,7 +96,7 @@ func main() {
 		log.Fatalf("[trade] failed to start the RPC service: %v", err)
 	}
 
-	// Kafka consumer: team_refund -> restore locked team stock (defect fix); team_success -> log.
+	// Consume refund events to restore stock and log team completion events.
 	consumer, err := kafkax.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.GroupID, cfg.Kafka.ClientID,
 		[]string{cfg.Kafka.TopicTeamRefund, cfg.Kafka.TopicTeamSuccess})
 	if err != nil {
@@ -179,8 +174,7 @@ func restoreWithRetry(ctx context.Context, refundService *trade.TradeRefundOrder
 	return lastErr
 }
 
-// runNotifyJob periodically executes pending notify tasks under a distributed lock
-// so only one instance runs per tick (mirrors GroupBuyNotifyJob).
+// runNotifyJob periodically executes pending tasks under a distributed lock.
 func runNotifyJob(ctx context.Context, cfg *config.Config, redis *redisx.RedisService, taskService *trade.TradeTaskService) {
 	ticker := time.NewTicker(cfg.Notify.JobInterval)
 	defer ticker.Stop()

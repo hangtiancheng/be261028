@@ -17,6 +17,7 @@ export interface ApiResponse<T = unknown> {
 
 export interface Goods {
   goodsId: string;
+  goodsName: string;
   activityId: string;
   originalPrice: number;
   deductionPrice: number;
@@ -42,58 +43,17 @@ export interface TeamStatistic {
   allTeamUserCount: number;
 }
 
-/** Group-buy discount details — currently omitted by the index endpoint; rendered when present. */
-export interface GroupBuyDiscount {
-  discountName?: string;
-  discountDesc?: string;
-  discountType?: number;
-  marketPlan?: string;
-  marketExpr?: string;
-}
-
 export interface MarketConfig {
   goods: Goods;
   teamList: Team[] | null;
   teamStatistic: TeamStatistic;
-  /** Discount details when supplied by the gateway. */
-  groupBuyActivityDiscountVO?: { groupBuyDiscount?: GroupBuyDiscount } | null;
 }
 
-/** Marketing plan code → English label (ZJ / MJ / fixed-price buy / ZK). */
-export const MARKET_PLAN_LABELS: Record<string, string> = {
-  ZJ: "Direct deduction",
-  MJ: "Threshold discount",
-  N: "Fixed-price buy",
-  ZK: "Percentage off",
-};
-
-/**
- * Discount expression fallback renderer: the gateway index response carries no
- * discount details (the DTO omits them on purpose), so an equivalent ZJ / ZK
- * expression is derived from the trial prices (original / deduction / payable).
- */
-export function deriveDiscountExpr(goods: Goods): {
-  plan: string;
-  expr: string;
-  note: string;
-} {
-  const original = Number(goods.originalPrice) || 0;
-  const pay = Number(goods.payPrice) || 0;
-  const deduction = Math.max(0, original - pay);
-  if (original > 0 && pay > 0 && pay < original) {
-    const pct = Math.round((pay / original) * 100);
-    return {
-      plan: "ZJ",
-      expr: `Direct deduction ¥${deduction.toFixed(2)}`,
-      note: `Pay ${pct}%`,
-    };
-  }
-  return {
-    plan: "ZJ",
-    expr: "Direct deduction ¥0.00",
-    note: "No discount",
-  };
-}
+export type DiscountMethod =
+  | "FIXED_AMOUNT_OFF"
+  | "THRESHOLD_AMOUNT_OFF"
+  | "FIXED_PRICE"
+  | "PERCENTAGE_DISCOUNT";
 
 export interface LockOrderResult {
   orderId: string;
@@ -151,8 +111,8 @@ export interface ActivityUpsertBody {
     discountName: string;
     discountDesc: string;
     discountType: number;
-    marketPlan: string;
-    marketExpr: string;
+    discountMethod: DiscountMethod;
+    discountExpression: string;
     tagId?: string;
   };
   skuInfo?: {
@@ -194,7 +154,6 @@ export const ERROR_MESSAGES: Record<string, string> = {
   "0004": "Nothing changed — no matching records were updated.",
   "0005": "Upstream service call failed. Please retry.",
   "0006": "Too many requests. Please wait a moment and try again.",
-  E0001: "No discount plan is available right now.",
   E0002: "This item has no active group-buy campaign.",
   E0003: "Group-buy pricing is temporarily paused for maintenance.",
   E0004: "You are outside the rollout range for this campaign.",

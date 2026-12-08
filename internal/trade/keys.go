@@ -6,24 +6,21 @@ import (
 	"strconv"
 )
 
-// Redis key prefixes, renamed from the legacy easy_group_buy_* to be261028_*.
+// Redis keys for team stock, refund deduplication and notification locks.
 const (
 	teamStockKeyPrefix   = "be261028_team_stock_key_"
 	refundLockKeyPrefix  = "be261028_refund_lock_"
 	notifyJobExecLockKey = "be261028_notify_job_exec"
 )
 
-// GenerateTeamStockKey mirrors TradeLockRuleFilterFactory.generateTeamStockKey.
 func GenerateTeamStockKey(activityId int64, teamId string) string {
 	return teamStockKeyPrefix + strconv.FormatInt(activityId, 10) + "_" + teamId
 }
 
-// GenerateRecoveryTeamStockKey mirrors TradeLockRuleFilterFactory.generateRecoveryTeamStockKey.
 func GenerateRecoveryTeamStockKey(activityId int64, teamId string) string {
 	return GenerateTeamStockKey(activityId, teamId) + "_recovery"
 }
 
-// refundLockKey mirrors the per-order recovery lock in TradeRepository.refund2AddRecovery.
 func refundLockKey(orderId string) string {
 	return refundLockKeyPrefix + orderId
 }
@@ -31,8 +28,7 @@ func refundLockKey(orderId string) string {
 // NotifyJobExecLockKey is the distributed lock guarding the scheduled notify job.
 func NotifyJobExecLockKey() string { return notifyJobExecLockKey }
 
-// randomNumeric returns a string of n random digits, replacing the legacy
-// RandomStringUtils.randomNumeric used for teamId (8) and orderId (12).
+// randomNumeric returns an n-digit identifier for a team or order.
 func randomNumeric(n int) string {
 	if n <= 0 {
 		return ""

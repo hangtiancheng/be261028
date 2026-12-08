@@ -1,16 +1,13 @@
-// Package activity implements the marketing/activity bounded context: activity
-// administration, the trial-calculation strategy tree, discount plans, crowd tags
-// and the read-side queries that back the market index. It mirrors the legacy
-// easy-group-buy-domain activity package.
+// Package activity implements activity administration, pricing, and crowd eligibility.
 package activity
 
 import (
 	"time"
 
+	"github.com/hangtiancheng/be261028/internal/types"
 	"github.com/shopspring/decimal"
 )
 
-// SCSkuActivityVO mirrors com.buy.group.easy.domain.activity.model.valobj.SCSkuActivityVO.
 type SCSkuActivityVO struct {
 	Source     string
 	Channel    string
@@ -18,16 +15,7 @@ type SCSkuActivityVO struct {
 	GoodsId    string
 }
 
-// CrowdTagsJobEntity mirrors com.buy.group.easy.domain.tag.model.entity.CrowdTagsJobEntity.
-type CrowdTagsJobEntity struct {
-	TagType       int
-	TagRule       string
-	StatStartTime time.Time
-	StatEndTime   time.Time
-}
-
-// ActivityManageEntity mirrors com.buy.group.easy.domain.activity.model.entity.ActivityManageEntity.
-// DiscountInfo/SkuInfo reuse the api shapes since they are pure data holders.
+// ActivityManageEntity contains an activity and its related discount and SKU.
 type ActivityManageEntity struct {
 	ActivityId     int64
 	ActivityName   string
@@ -45,18 +33,16 @@ type ActivityManageEntity struct {
 	UpdateTime     time.Time
 }
 
-// DiscountInfo mirrors ActivityManageEntity.DiscountInfo.
 type DiscountInfo struct {
-	DiscountId   string
-	DiscountName string
-	DiscountDesc string
-	DiscountType int
-	MarketPlan   string
-	MarketExpr   string
-	TagId        string
+	DiscountId         string
+	DiscountName       string
+	DiscountDesc       string
+	DiscountType       int
+	DiscountMethod     types.DiscountMethod
+	DiscountExpression string
+	TagId              string
 }
 
-// SkuInfo mirrors ActivityManageEntity.SkuInfo.
 type SkuInfo struct {
 	GoodsId       string
 	GoodsName     string

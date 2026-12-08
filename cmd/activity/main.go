@@ -1,6 +1,6 @@
 // Command activity runs the be261028 activity microservice: a yukino_rpc server
-// providing activity administration, the market-index trial tree, discount plans
-// and crowd-tag operations, backed by MySQL, Redis and the dynamic config center.
+// providing activity administration, the market-index trial tree, discount calculations
+// and crowd-tag eligibility, backed by MySQL, Redis and the dynamic config center.
 package main
 
 import (
@@ -49,17 +49,14 @@ func main() {
 	d := dao.New()
 	activityRepo := activity.NewActivityRepository(gdb, d, redis, dccService)
 	manageRepo := activity.NewActivityManageRepository(gdb, d, redis)
-	tagRepo := activity.NewTagRepository(gdb, d, redis)
 
 	// Domain services.
-	discounts := activity.NewDiscountRegistry(activityRepo)
-	trial := activity.NewTrialService(activityRepo, discounts)
+	trial := activity.NewTrialService(activityRepo)
 	indexService := activity.NewIndexGroupBuyMarketService(activityRepo, trial)
 	manageService := activity.NewActivityManageService(manageRepo)
-	tagService := activity.NewTagService(tagRepo)
 
 	// RPC service.
-	activityServer := rpc.NewActivityServer(manageService, indexService, tagService)
+	activityServer := rpc.NewActivityServer(manageService, indexService)
 	rpcServer, err := bootstrap.ServeRPC(cfg.Service.RPCAddr, api.ActivityServiceName, activityServer)
 	if err != nil {
 		log.Fatalf("[activity] failed to start the RPC service: %v", err)

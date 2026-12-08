@@ -8,7 +8,6 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// TradeLockOrderService mirrors the legacy TradeLockOrderService.
 type TradeLockOrderService struct {
 	repo      *TradeRepository
 	lockChain *LockRuleChain
@@ -19,20 +18,17 @@ func NewTradeLockOrderService(repo *TradeRepository, lockChain *LockRuleChain) *
 	return &TradeLockOrderService{repo: repo, lockChain: lockChain}
 }
 
-// QueryNoPayMarketPayOrderByOutTradeNo mirrors the legacy idempotency lookup.
 func (s *TradeLockOrderService) QueryNoPayMarketPayOrderByOutTradeNo(ctx context.Context, userId, outTradeNo string) (*MarketPayOrderEntity, error) {
 	log.Printf("[trade] lock order - query unpaid marketing order userId:%s outTradeNo:%s", userId, outTradeNo)
 	return s.repo.QueryMarketPayOrderEntityByOutTradeNo(ctx, userId, outTradeNo)
 }
 
-// QueryGroupBuyProgress mirrors the legacy progress lookup.
 func (s *TradeLockOrderService) QueryGroupBuyProgress(ctx context.Context, teamId string) (*GroupBuyProgressVO, error) {
 	log.Printf("[trade] lock order - query group-buy progress teamId:%s", teamId)
 	return s.repo.QueryGroupBuyProgress(ctx, teamId)
 }
 
-// LockMarketPayOrder mirrors the legacy lockMarketPayOrder: run the rule chain,
-// build the aggregate, persist, and recover Redis stock on failure.
+// LockMarketPayOrder checks the lock rules, persists the order, and releases reserved stock on failure.
 func (s *TradeLockOrderService) LockMarketPayOrder(ctx context.Context, user *UserEntity, payActivity *PayActivityEntity, payDiscount *PayDiscountEntity) (*MarketPayOrderEntity, error) {
 	log.Printf("[trade] lock order - locking marketing discount pay order userId:%s activityId:%d goodsId:%s", user.UserId, payActivity.ActivityId, payDiscount.GoodsId)
 	back, err := s.lockChain.Apply(ctx, &TradeLockRuleCommandEntity{
@@ -60,7 +56,6 @@ func (s *TradeLockOrderService) LockMarketPayOrder(ctx context.Context, user *Us
 	return entity, nil
 }
 
-// TradeSettlementOrderService mirrors the legacy TradeSettlementOrderService.
 type TradeSettlementOrderService struct {
 	repo            *TradeRepository
 	settlementChain *SettlementRuleChain
@@ -72,7 +67,6 @@ func NewTradeSettlementOrderService(repo *TradeRepository, chain *SettlementRule
 	return &TradeSettlementOrderService{repo: repo, settlementChain: chain, task: task}
 }
 
-// SettlementMarketPayOrder mirrors the legacy settlementMarketPayOrder.
 func (s *TradeSettlementOrderService) SettlementMarketPayOrder(ctx context.Context, paySuccess *TradePaySuccessEntity) (*TradePaySettlementEntity, error) {
 	log.Printf("[trade] settlement - settling pay order userId:%s outTradeNo:%s", paySuccess.UserId, paySuccess.OutTradeNo)
 	// 1. Settlement rule filtering.
@@ -86,8 +80,7 @@ func (s *TradeSettlementOrderService) SettlementMarketPayOrder(ctx context.Conte
 	if err != nil {
 		return nil, err
 	}
-	// Defect fix: a repeat settlement callback returns success idempotently (the
-	// legacy version double-counted the team's complete count).
+	// Repeated settlements return the original result.
 	if back.AlreadySettled {
 		return &TradePaySettlementEntity{
 			Source:     paySuccess.Source,
@@ -144,36 +137,31 @@ func (s *TradeSettlementOrderService) SettlementMarketPayOrder(ctx context.Conte
 	}, nil
 }
 
-// TradeRefundOrderService mirrors the legacy TradeRefundOrderService.
 type TradeRefundOrderService struct {
 	refundChain *RefundRuleChain
-	strategies  map[string]RefundOrderStrategy
+	strategies  map[types.RefundType]RefundOrderStrategy
 }
 
 // NewTradeRefundOrderService wires the service.
-func NewTradeRefundOrderService(refundChain *RefundRuleChain, strategies map[string]RefundOrderStrategy) *TradeRefundOrderService {
+func NewTradeRefundOrderService(refundChain *RefundRuleChain, strategies map[types.RefundType]RefundOrderStrategy) *TradeRefundOrderService {
 	return &TradeRefundOrderService{refundChain: refundChain, strategies: strategies}
 }
 
-// RefundOrder mirrors the legacy refundOrder (forward refund flow).
 func (s *TradeRefundOrderService) RefundOrder(ctx context.Context, cmd *TradeRefundCommandEntity) (*TradeRefundBehaviorEntity, error) {
 	log.Printf("[trade] reverse flow - refund userId:%s outTradeNo:%s", cmd.UserId, cmd.OutTradeNo)
 	return s.refundChain.Apply(ctx, cmd)
 }
 
-// RestoreTeamLockStock mirrors the legacy restoreTeamLockStock. In the legacy
-// project this had no caller (the team-refund consumer was never wired), so the
-// refund stock-recovery loop was broken; the be261028 trade service consumes the
-// team-refund Kafka topic and invokes this to close the loop.
+// RestoreTeamLockStock handles Kafka refund events using the matching refund strategy.
 func (s *TradeRefundOrderService) RestoreTeamLockStock(ctx context.Context, msg *TeamRefundSuccess) error {
 	log.Printf("[trade] reverse flow - restoring lock stock userId:%s activityId:%d teamId:%s", msg.UserId, msg.ActivityId, msg.TeamId)
 	refundType, err := types.GetRefundTypeByCode(msg.Type)
 	if err != nil {
 		return err
 	}
-	strategy := s.strategies[refundType.Strategy()]
+	strategy := s.strategies[refundType]
 	if strategy == nil {
-		return fmt.Errorf("no refund strategy registered: %s", refundType.Strategy())
+		return fmt.Errorf("no refund strategy registered: %s", refundType)
 	}
 	return strategy.ReverseStock(ctx, msg)
 }

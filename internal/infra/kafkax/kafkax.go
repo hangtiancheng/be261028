@@ -43,9 +43,7 @@ func EnsureTopics(brokers []string, clientID string, topics []string) error {
 	return nil
 }
 
-// Producer publishes messages to Kafka topics, replacing the legacy RabbitMQ
-// EventPublisher. Publish is synchronous so callers know the broker accepted the
-// record before continuing (matching the old persistent convertAndSend semantics).
+// Producer publishes to Kafka and waits for broker acknowledgement.
 type Producer struct {
 	client *kgo.Client
 }
@@ -94,9 +92,7 @@ type Handler func(ctx context.Context, topic string, value []byte) error
 // poison-message loops (handlers are expected to be idempotent).
 type OnError func(topic string, value []byte, err error)
 
-// Consumer subscribes to topics within a consumer group and invokes a handler for
-// each record, committing offsets after handling. It replaces the legacy RabbitMQ
-// @RabbitListener consumers.
+// Consumer dispatches records from a Kafka consumer group and commits their offsets.
 type Consumer struct {
 	client  *kgo.Client
 	topics  []string

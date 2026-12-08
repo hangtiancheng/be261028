@@ -5,7 +5,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// ActivityManageRequestDTO mirrors com.buy.group.easy.api.dto.ActivityManageRequestDTO.
+// ActivityManageRequestDTO describes an activity and optional related records.
 type ActivityManageRequestDTO struct {
 	ActivityId     int64          `json:"activityId"`
 	ActivityName   string         `json:"activityName"`
@@ -21,18 +21,16 @@ type ActivityManageRequestDTO struct {
 	SkuInfo        *SkuInfo       `json:"skuInfo,omitempty"`
 }
 
-// DiscountInfo mirrors ActivityManageRequestDTO.DiscountInfo.
 type DiscountInfo struct {
-	DiscountId   string `json:"discountId"`
-	DiscountName string `json:"discountName"`
-	DiscountDesc string `json:"discountDesc"`
-	DiscountType int    `json:"discountType"`
-	MarketPlan   string `json:"marketPlan"`
-	MarketExpr   string `json:"marketExpr"`
-	TagId        string `json:"tagId"`
+	DiscountId         string               `json:"discountId"`
+	DiscountName       string               `json:"discountName"`
+	DiscountDesc       string               `json:"discountDesc"`
+	DiscountType       int                  `json:"discountType"`
+	DiscountMethod     types.DiscountMethod `json:"discountMethod"`
+	DiscountExpression string               `json:"discountExpression"`
+	TagId              string               `json:"tagId"`
 }
 
-// SkuInfo mirrors ActivityManageRequestDTO.SkuInfo.
 type SkuInfo struct {
 	GoodsId       string          `json:"goodsId"`
 	GoodsName     string          `json:"goodsName"`
@@ -41,10 +39,7 @@ type SkuInfo struct {
 	OriginalPrice decimal.Decimal `json:"originalPrice"`
 }
 
-// ActivityManageResponseDTO mirrors com.buy.group.easy.api.dto.ActivityManageResponseDTO.
-// The legacy DTO intentionally exposes only scalar activity fields (plus discountId);
-// the nested discount/sku objects queried by the repository are not part of the
-// REST contract, so they are omitted here for parity.
+// ActivityManageResponseDTO reports the saved activity and operation outcome.
 type ActivityManageResponseDTO struct {
 	ActivityId     int64          `json:"activityId"`
 	ActivityName   string         `json:"activityName"`

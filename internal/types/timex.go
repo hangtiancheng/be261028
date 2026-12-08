@@ -9,9 +9,7 @@ import (
 	_ "time/tzdata" // embed the tz database so Asia/Shanghai resolves anywhere
 )
 
-// appTZName is the timezone the legacy system used (JDBC serverTimezone and the
-// MySQL container TZ are both Asia/Shanghai). Keeping the whole pipeline on this
-// zone preserves the original time comparisons.
+// appTZName is the application timezone used for local database and API timestamps.
 const appTZName = "Asia/Shanghai"
 
 // AppLoc is the application-wide time location. It falls back to UTC only if the
@@ -27,14 +25,10 @@ var AppLoc = func() *time.Location {
 // Now returns the current time in the application timezone.
 func Now() time.Time { return time.Now().In(AppLoc) }
 
-// dateTimeLayout is the naive layout used for JSON output, matching the legacy
-// REST examples (e.g. "2026-01-01T00:00:00").
+// dateTimeLayout is the local date-time format used in JSON output.
 const dateTimeLayout = "2006-01-02T15:04:05"
 
-// JSONTime is a time.Time that serialises to the legacy naive date-time format
-// and parses a tolerant set of inputs (RFC3339, naive date-time, naive date,
-// space-separated date-time, and epoch millis). Naive inputs are interpreted in
-// AppLoc so that request times, DB times and "now" share one reference frame.
+// JSONTime encodes local date-times and interprets inputs without an offset in AppLoc.
 type JSONTime struct {
 	time.Time
 }

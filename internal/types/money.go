@@ -7,22 +7,11 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Money handling mirrors the legacy use of java.math.BigDecimal. shopspring/decimal
-// provides arbitrary-precision decimal arithmetic so discount and price math stays
-// exact.
-//
-// shopspring v1.6 trims trailing zeros in String()/MarshalJSON (100.00 -> "100"),
-// whereas the legacy Jackson+BigDecimal serialisation preserved the scale and
-// emitted 100.00. The Money type below wraps decimal and always serialises with
-// exactly two decimal places so monetary REST/RPC payloads match the old system.
 func init() {
 	decimal.MarshalJSONWithoutQuotes = true
 }
 
-// Money is a decimal amount that always serialises with two decimal places
-// (e.g. 100.00), matching the legacy BigDecimal output. It embeds decimal.Decimal
-// so all arithmetic methods are promoted; arithmetic results are plain decimals
-// that callers wrap back into Money at the serialisation boundary.
+// Money uses decimal arithmetic and serializes with two decimal places.
 type Money struct {
 	decimal.Decimal
 }

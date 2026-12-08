@@ -62,7 +62,7 @@ type RedisConfig struct {
 	PoolSize int    `yaml:"poolSize"`
 }
 
-// KafkaConfig describes the Kafka brokers and topic names (replacing RabbitMQ).
+// KafkaConfig describes the Kafka brokers and topic names.
 type KafkaConfig struct {
 	Brokers          []string `yaml:"brokers"`
 	TopicTeamSuccess string   `yaml:"topicTeamSuccess"`
@@ -80,8 +80,7 @@ type DCCConfig struct {
 
 // NotifyConfig holds the scheduled notify-job parameters.
 type NotifyConfig struct {
-	// JobInterval is how often the notify job runs (replaces the legacy cron
-	// "0 1/20 * * * *"). Default 20m.
+	// JobInterval sets how often the notification job runs. Default 20m.
 	JobInterval time.Duration `yaml:"jobInterval"`
 	// JobLockKey is the distributed lock guarding the job across instances.
 	JobLockKey string `yaml:"jobLockKey"`
@@ -90,8 +89,7 @@ type NotifyConfig struct {
 	HTTPLockLease time.Duration `yaml:"httpLockLease"`
 	// CallbackTimeout bounds the outbound HTTP callback.
 	CallbackTimeout time.Duration `yaml:"callbackTimeout"`
-	// MaxRetry is the notify_count threshold after which a task is marked failed
-	// instead of retried (legacy used > 4).
+	// MaxRetry is the attempt count above which a failing task is marked failed.
 	MaxRetry int `yaml:"maxRetry"`
 }
 

@@ -9,14 +9,13 @@ import (
 
 // ---- group_buy_order ----
 
-// InsertGroupBuyOrder mirrors group_buy_order_mapper insert (status hardcoded 0,
-// create/update via the database clock).
+// InsertGroupBuyOrder creates a team in the in-progress state.
 func (d *DAO) InsertGroupBuyOrder(ctx context.Context, tx *gorm.DB, o *GroupBuyOrder) error {
 	o.Status = 0
 	return checkAffected(tx.WithContext(ctx).Create(o), 1)
 }
 
-// UpdateAddLockCount mirrors updateAddLockCount: lock_count+1 while below target.
+// UpdateAddLockCount reserves one slot if the team has room.
 func (d *DAO) UpdateAddLockCount(ctx context.Context, tx *gorm.DB, teamId string) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND lock_count < target_count", teamId).
@@ -27,7 +26,6 @@ func (d *DAO) UpdateAddLockCount(ctx context.Context, tx *gorm.DB, teamId string
 	return res.RowsAffected, res.Error
 }
 
-// UpdateAddCompleteCount mirrors updateAddCompleteCount.
 func (d *DAO) UpdateAddCompleteCount(ctx context.Context, tx *gorm.DB, teamId string) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND complete_count < target_count", teamId).
@@ -38,8 +36,7 @@ func (d *DAO) UpdateAddCompleteCount(ctx context.Context, tx *gorm.DB, teamId st
 	return res.RowsAffected, res.Error
 }
 
-// UpdateOrderStatus2COMPLETE mirrors updateOrderStatus2COMPLETE (team -> Completed).
-func (d *DAO) UpdateOrderStatus2COMPLETE(ctx context.Context, tx *gorm.DB, teamId string) (int64, error) {
+func (d *DAO) MarkTeamFormed(ctx context.Context, tx *gorm.DB, teamId string) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND status = 0", teamId).
 		Updates(map[string]any{
@@ -49,7 +46,6 @@ func (d *DAO) UpdateOrderStatus2COMPLETE(ctx context.Context, tx *gorm.DB, teamI
 	return res.RowsAffected, res.Error
 }
 
-// QueryGroupBuyProgress mirrors queryGroupBuyProgress.
 func (d *DAO) QueryGroupBuyProgress(ctx context.Context, tx *gorm.DB, teamId string) (*GroupBuyOrder, error) {
 	var o GroupBuyOrder
 	err := tx.WithContext(ctx).
@@ -62,7 +58,6 @@ func (d *DAO) QueryGroupBuyProgress(ctx context.Context, tx *gorm.DB, teamId str
 	return &o, nil
 }
 
-// QueryGroupBuyTeamByTeamId mirrors queryGroupBuyTeamByTeamId.
 func (d *DAO) QueryGroupBuyTeamByTeamId(ctx context.Context, tx *gorm.DB, teamId string) (*GroupBuyOrder, error) {
 	var o GroupBuyOrder
 	err := tx.WithContext(ctx).
@@ -75,8 +70,7 @@ func (d *DAO) QueryGroupBuyTeamByTeamId(ctx context.Context, tx *gorm.DB, teamId
 	return &o, nil
 }
 
-// QueryGroupBuyProgressByTeamIds mirrors queryGroupBuyProgressByTeamIds: only
-// in-progress, unfilled, unexpired teams.
+// QueryGroupBuyProgressByTeamIds returns in-progress teams with open slots and time remaining.
 func (d *DAO) QueryGroupBuyProgressByTeamIds(ctx context.Context, tx *gorm.DB, teamIds []string) ([]*GroupBuyOrder, error) {
 	if len(teamIds) == 0 {
 		return nil, nil
@@ -93,8 +87,7 @@ func (d *DAO) QueryGroupBuyProgressByTeamIds(ctx context.Context, tx *gorm.DB, t
 	return list, nil
 }
 
-// QueryGroupBuyOrdersByActivityId mirrors queryInProgressUserGroupBuyOrderDetailListByActivityId
-// (select * from group_buy_order where activity_id = ?), used for team statistics.
+// QueryGroupBuyOrdersByActivityId loads all teams used to compute activity statistics.
 func (d *DAO) QueryGroupBuyOrdersByActivityId(ctx context.Context, tx *gorm.DB, activityId int64) ([]*GroupBuyOrder, error) {
 	var list []*GroupBuyOrder
 	if err := tx.WithContext(ctx).Where("activity_id = ?", activityId).Find(&list).Error; err != nil {
@@ -103,9 +96,8 @@ func (d *DAO) QueryGroupBuyOrdersByActivityId(ctx context.Context, tx *gorm.DB, 
 	return list, nil
 }
 
-// UpdateOrderUnpaid2Refund mirrors group_buy_order unpaid2Refund: lock_count += delta
-// (delta is negative) while the team is in progress.
-func (d *DAO) UpdateOrderUnpaid2Refund(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta int) (int64, error) {
+// ReleaseUnpaidTeamSlot decrements the reserved slot count for an open team.
+func (d *DAO) ReleaseUnpaidTeamSlot(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta int) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND status = 0", teamId).
 		Updates(map[string]any{
@@ -115,8 +107,8 @@ func (d *DAO) UpdateOrderUnpaid2Refund(ctx context.Context, tx *gorm.DB, teamId 
 	return res.RowsAffected, res.Error
 }
 
-// UpdateOrderPaid2Refund mirrors group_buy_order paid2Refund.
-func (d *DAO) UpdateOrderPaid2Refund(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta, completeCountDelta int) (int64, error) {
+// ReleasePaidSlotInOpenTeam decrements both the reserved and paid counts.
+func (d *DAO) ReleasePaidSlotInOpenTeam(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta, completeCountDelta int) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND status = 0", teamId).
 		Updates(map[string]any{
@@ -127,9 +119,8 @@ func (d *DAO) UpdateOrderPaid2Refund(ctx context.Context, tx *gorm.DB, teamId st
 	return res.RowsAffected, res.Error
 }
 
-// UpdateOrderPaidTeam2Refund mirrors group_buy_order paidTeam2Refund: status -> 3
-// (Completed with refunds) when more than one member remains.
-func (d *DAO) UpdateOrderPaidTeam2Refund(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta, completeCountDelta int) (int64, error) {
+// RecordRefundInFormedTeam updates the counts and marks the team complete with refunds.
+func (d *DAO) RecordRefundInFormedTeam(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta, completeCountDelta int) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND (status = 1 OR status = 3) AND complete_count > 1", teamId).
 		Updates(map[string]any{
@@ -141,9 +132,8 @@ func (d *DAO) UpdateOrderPaidTeam2Refund(ctx context.Context, tx *gorm.DB, teamI
 	return res.RowsAffected, res.Error
 }
 
-// UpdateOrderPaidTeam2RefundFail mirrors group_buy_order paidTeam2RefundFail:
-// status -> 2 (Failed) when the last member refunds.
-func (d *DAO) UpdateOrderPaidTeam2RefundFail(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta, completeCountDelta int) (int64, error) {
+// FailTeamAfterRefund marks the team failed when its last paid member refunds.
+func (d *DAO) FailTeamAfterRefund(ctx context.Context, tx *gorm.DB, teamId string, lockCountDelta, completeCountDelta int) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrder{}).
 		Where("team_id = ? AND (status = 1 OR status = 3) AND complete_count = 1", teamId).
 		Updates(map[string]any{
@@ -157,12 +147,10 @@ func (d *DAO) UpdateOrderPaidTeam2RefundFail(ctx context.Context, tx *gorm.DB, t
 
 // ---- group_buy_order_list ----
 
-// InsertGroupBuyOrderList mirrors group_buy_order_list_mapper insert.
 func (d *DAO) InsertGroupBuyOrderList(ctx context.Context, tx *gorm.DB, o *GroupBuyOrderList) error {
 	return checkAffected(tx.WithContext(ctx).Create(o), 1)
 }
 
-// QueryGroupBuyOrderRecordByOutTradeNo mirrors queryGroupBuyOrderRecordByOutTradeNo.
 func (d *DAO) QueryGroupBuyOrderRecordByOutTradeNo(ctx context.Context, tx *gorm.DB, userId, outTradeNo string) (*GroupBuyOrderList, error) {
 	var o GroupBuyOrderList
 	err := tx.WithContext(ctx).
@@ -175,7 +163,6 @@ func (d *DAO) QueryGroupBuyOrderRecordByOutTradeNo(ctx context.Context, tx *gorm
 	return &o, nil
 }
 
-// QueryOrderCountByActivityId mirrors queryOrderCountByActivityId.
 func (d *DAO) QueryOrderCountByActivityId(ctx context.Context, tx *gorm.DB, userId string, activityId int64) (int, error) {
 	var count int64
 	err := tx.WithContext(ctx).Model(&GroupBuyOrderList{}).
@@ -187,14 +174,8 @@ func (d *DAO) QueryOrderCountByActivityId(ctx context.Context, tx *gorm.DB, user
 	return int(count), nil
 }
 
-// UpdateOrderListStatus2COMPLETE mirrors group_buy_order_list updateOrderStatus2COMPLETE.
-//
-// Defect fix: the legacy SQL had no status guard, so a duplicated settlement
-// callback re-matched the row and (combined with client-found-rows semantics)
-// incremented the team's complete_count a second time. Only locked (status=0)
-// orders may transition to complete; the settlement chain answers repeat
-// callbacks idempotently before reaching this update.
-func (d *DAO) UpdateOrderListStatus2COMPLETE(ctx context.Context, tx *gorm.DB, userId, outTradeNo string, outTradeTime time.Time) (int64, error) {
+// MarkOrderPaid transitions a locked order to paid exactly once.
+func (d *DAO) MarkOrderPaid(ctx context.Context, tx *gorm.DB, userId, outTradeNo string, outTradeTime time.Time) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrderList{}).
 		Where("out_trade_no = ? AND user_id = ? AND status = 0", outTradeNo, userId).
 		Updates(map[string]any{
@@ -205,7 +186,6 @@ func (d *DAO) UpdateOrderListStatus2COMPLETE(ctx context.Context, tx *gorm.DB, u
 	return res.RowsAffected, res.Error
 }
 
-// QueryGroupBuyCompleteOrderOutTradeNoListByTeamId mirrors the same mapper query.
 func (d *DAO) QueryGroupBuyCompleteOrderOutTradeNoListByTeamId(ctx context.Context, tx *gorm.DB, teamId string) ([]string, error) {
 	var list []string
 	err := tx.WithContext(ctx).Model(&GroupBuyOrderList{}).
@@ -221,7 +201,6 @@ type OrderListBrief struct {
 	OutTradeNo string `gorm:"column:out_trade_no"`
 }
 
-// QueryInProgressOrderDetailListByUserId mirrors queryInProgressUserGroupBuyOrderDetailListByUserId.
 func (d *DAO) QueryInProgressOrderDetailListByUserId(ctx context.Context, tx *gorm.DB, activityId int64, userId string, count int) ([]*OrderListBrief, error) {
 	var list []*OrderListBrief
 	err := tx.WithContext(ctx).Model(&GroupBuyOrderList{}).
@@ -233,7 +212,6 @@ func (d *DAO) QueryInProgressOrderDetailListByUserId(ctx context.Context, tx *go
 	return list, err
 }
 
-// QueryInProgressOrderDetailListByRandom mirrors queryInProgressUserGroupBuyOrderDetailListByRandom.
 func (d *DAO) QueryInProgressOrderDetailListByRandom(ctx context.Context, tx *gorm.DB, activityId int64, userId string, count int) ([]*OrderListBrief, error) {
 	var list []*OrderListBrief
 	err := tx.WithContext(ctx).Model(&GroupBuyOrderList{}).
@@ -247,22 +225,17 @@ func (d *DAO) QueryInProgressOrderDetailListByRandom(ctx context.Context, tx *go
 	return list, err
 }
 
-// UpdateOrderListUnpaid2Refund mirrors group_buy_order_list unpaid2Refund (0 -> 2).
-func (d *DAO) UpdateOrderListUnpaid2Refund(ctx context.Context, tx *gorm.DB, userId, orderId string) (int64, error) {
-	return d.updateOrderListStatus2Refund(ctx, tx, userId, orderId, 0)
+// CloseUnpaidOrder closes a pending order during a refund.
+func (d *DAO) CloseUnpaidOrder(ctx context.Context, tx *gorm.DB, userId, orderId string) (int64, error) {
+	return d.closeOrderForRefund(ctx, tx, userId, orderId, 0)
 }
 
-// UpdateOrderListPaid2Refund mirrors group_buy_order_list paid2Refund (1 -> 2).
-func (d *DAO) UpdateOrderListPaid2Refund(ctx context.Context, tx *gorm.DB, userId, orderId string) (int64, error) {
-	return d.updateOrderListStatus2Refund(ctx, tx, userId, orderId, 1)
+// ClosePaidOrder closes a paid order during a refund.
+func (d *DAO) ClosePaidOrder(ctx context.Context, tx *gorm.DB, userId, orderId string) (int64, error) {
+	return d.closeOrderForRefund(ctx, tx, userId, orderId, 1)
 }
 
-// UpdateOrderListPaidTeam2Refund mirrors group_buy_order_list paidTeam2Refund (1 -> 2).
-func (d *DAO) UpdateOrderListPaidTeam2Refund(ctx context.Context, tx *gorm.DB, userId, orderId string) (int64, error) {
-	return d.updateOrderListStatus2Refund(ctx, tx, userId, orderId, 1)
-}
-
-func (d *DAO) updateOrderListStatus2Refund(ctx context.Context, tx *gorm.DB, userId, orderId string, fromStatus int) (int64, error) {
+func (d *DAO) closeOrderForRefund(ctx context.Context, tx *gorm.DB, userId, orderId string, fromStatus int) (int64, error) {
 	res := tx.WithContext(ctx).Model(&GroupBuyOrderList{}).
 		Where("user_id = ? AND order_id = ? AND status = ?", userId, orderId, fromStatus).
 		Updates(map[string]any{
@@ -272,16 +245,9 @@ func (d *DAO) updateOrderListStatus2Refund(ctx context.Context, tx *gorm.DB, use
 	return res.RowsAffected, res.Error
 }
 
-// ---- notify_task ----
-//
-// Defect fix: the legacy schema put a UNIQUE key on notify_task.team_id, but a
-// team legitimately produces several notify tasks over its lifetime (settlement
-// success plus one or more refunds). The second insert violated the constraint
-// and rolled back the whole refund transaction. The be261028 schema drops that
-// unique key and tasks are addressed by their auto-increment id, so status
-// updates target exactly one task.
+// Each team can have multiple notification tasks. Update each task by its own ID.
 
-// InsertNotifyTask mirrors notify_task_mapper insert and returns the new id.
+// InsertNotifyTask saves a task and returns its ID.
 func (d *DAO) InsertNotifyTask(ctx context.Context, tx *gorm.DB, t *NotifyTask) (int64, error) {
 	if err := tx.WithContext(ctx).Create(t).Error; err != nil {
 		return 0, err
@@ -289,7 +255,7 @@ func (d *DAO) InsertNotifyTask(ctx context.Context, tx *gorm.DB, t *NotifyTask) 
 	return t.Id, nil
 }
 
-// QueryUnExecutedNotifyTaskList mirrors queryUnExecutedNotifyTaskList (status 0 or 2).
+// QueryUnExecutedNotifyTaskList returns tasks that are pending or due for retry.
 func (d *DAO) QueryUnExecutedNotifyTaskList(ctx context.Context, tx *gorm.DB, limit int) ([]*NotifyTask, error) {
 	if limit <= 0 {
 		limit = 50
@@ -303,21 +269,6 @@ func (d *DAO) QueryUnExecutedNotifyTaskList(ctx context.Context, tx *gorm.DB, li
 		return nil, err
 	}
 	return list, nil
-}
-
-// QueryUnExecutedNotifyTaskByTeamId mirrors queryUnExecutedNotifyTaskByTeamId,
-// returning the most recent pending task for a team (kept for parity although the
-// legacy team-scoped execNotifyJob had no production caller).
-func (d *DAO) QueryUnExecutedNotifyTaskByTeamId(ctx context.Context, tx *gorm.DB, teamId string) (*NotifyTask, error) {
-	var t NotifyTask
-	err := tx.WithContext(ctx).
-		Where("team_id = ? AND notify_status IN ?", teamId, []int{0, 2}).
-		Order("id DESC").
-		Take(&t).Error
-	if err != nil {
-		return nil, recordNotFound(err)
-	}
-	return &t, nil
 }
 
 // UpdateNotifyTaskStatusSuccess marks a task complete (status 1) by id.

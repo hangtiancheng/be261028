@@ -8,61 +8,14 @@ import (
 	"time"
 )
 
-func TestJavaStringHashCode(t *testing.T) {
-	// Reference values computed from java.lang.String.hashCode().
-	cases := map[string]int32{
-		"":            0,
-		"a":           97,
-		"abc":         96354,
-		"Aa":          2112, // classic Java hash collision with "BB"
-		"BB":          2112,
-		"yukino01":    113961722,
-		"hello world": 1794106052,
-		// Overflow case: exercises 32-bit wraparound to Integer.MIN_VALUE.
-		"polygenelubricants": -2147483648,
-	}
-	for s, want := range cases {
-		if got := JavaStringHashCode(s); got != want {
-			t.Errorf("JavaStringHashCode(%q) = %d, want %d", s, got, want)
-		}
-	}
-}
-
-func TestJavaAbs(t *testing.T) {
-	if got := JavaAbs(-5); got != 5 {
-		t.Errorf("JavaAbs(-5) = %d, want 5", got)
-	}
-	if got := JavaAbs(5); got != 5 {
-		t.Errorf("JavaAbs(5) = %d, want 5", got)
-	}
-}
-
-func TestIndexFromUserId(t *testing.T) {
-	idx := IndexFromUserId("yukino01")
+func TestCrowdTagOffset(t *testing.T) {
+	idx := CrowdTagOffset("yukino01")
 	if idx < 0 || idx > 2147483646 {
-		t.Errorf("IndexFromUserId out of range: %d", idx)
+		t.Errorf("CrowdTagOffset out of range: %d", idx)
 	}
 	// Deterministic.
-	if idx != IndexFromUserId("yukino01") {
-		t.Errorf("IndexFromUserId not deterministic")
-	}
-}
-
-func TestJavaSplit(t *testing.T) {
-	cases := []struct {
-		in   string
-		sep  string
-		want int
-	}{
-		{"1,2", ",", 2},
-		{"100,20", ",", 2},
-		{"1,", ",", 1}, // trailing empty removed, matching Java split
-		{"1", ",", 1},
-	}
-	for _, c := range cases {
-		if got := len(JavaSplit(c.in, c.sep)); got != c.want {
-			t.Errorf("JavaSplit(%q) len = %d, want %d", c.in, got, c.want)
-		}
+	if idx != CrowdTagOffset("yukino01") {
+		t.Errorf("CrowdTagOffset not deterministic")
 	}
 }
 
@@ -101,7 +54,7 @@ func TestGetRefundStrategy(t *testing.T) {
 }
 
 func TestGroupBuyOrderStatusOfNormalizesRefundState(t *testing.T) {
-	// db status 3 (completed with refund) normalises to Complete; the legacy valueOf threw.
+	// Completed teams with refunds are still treated as formed.
 	if got := GroupBuyOrderStatusOf(3); got != GroupBuyOrderComplete {
 		t.Errorf("GroupBuyOrderStatusOf(3) = %d, want Complete", got)
 	}
@@ -188,7 +141,7 @@ func TestAppError(t *testing.T) {
 		t.Errorf("AsAppError(nil) should be nil")
 	}
 
-	// Defect-fix regression: an AppError wrapped with fmt.Errorf("%w") must still
+	// An AppError wrapped with fmt.Errorf("%w") must still
 	// unwrap to its business code.
 	wrapped := fmt.Errorf("settlement failed: %w", NewAppError(ResponseE0002))
 	if ae := AsAppError(wrapped); ae == nil || ae.Code != "E0002" {

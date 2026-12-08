@@ -103,12 +103,3 @@ func (c *ActivityClient) IndexMarketTrial(ctx context.Context, req *api.MarketPr
 	}
 	return &reply, nil
 }
-
-// ExecTagBatchJob calls the remote crowd-tag batch job.
-func (c *ActivityClient) ExecTagBatchJob(ctx context.Context, req *api.TagBatchJobRequest) (*api.RPCResult, error) {
-	var reply api.RPCResult
-	if err := c.invoke(ctx, api.MethodExecTagBatchJob, req, &reply); err != nil {
-		return nil, err
-	}
-	return &reply, nil
-}

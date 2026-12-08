@@ -46,11 +46,9 @@ func openProbeDB(t *testing.T) (*gorm.DB, context.Context) {
 	return gdb, ctx
 }
 
-// TestClientFoundRowsParity guards the GORM DSN setting that reproduces the legacy
-// JDBC behaviour: an UPDATE writing an unchanged value must still report the row.
-// Without clientFoundRows MySQL reports 0 changed rows and every repository update
-// (e.g. re-enabling an already enabled activity) would be treated as a failure.
-func TestClientFoundRowsParity(t *testing.T) {
+// TestUnchangedUpdateCountsMatchedRow verifies that an idempotent update reports
+// one matched row even if the stored values are identical.
+func TestUnchangedUpdateCountsMatchedRow(t *testing.T) {
 	gdb, ctx := openProbeDB(t)
 
 	type probeRow struct {
@@ -97,8 +95,8 @@ func TestClientFoundRowsParity(t *testing.T) {
 }
 
 // TestDuplicatedKeyTranslation verifies gorm.Config.TranslateError maps MySQL 1062
-// to gorm.ErrDuplicatedKey, which dao.IsDuplicateKey relies on for the idempotent
-// crowd-tag insert and the lock-order biz_id guard.
+// to gorm.ErrDuplicatedKey, which dao.IsDuplicateKey relies on for the lock-order
+// biz_id guard.
 func TestDuplicatedKeyTranslation(t *testing.T) {
 	gdb, ctx := openProbeDB(t)
 
@@ -122,8 +120,7 @@ func TestDuplicatedKeyTranslation(t *testing.T) {
 	}
 }
 
-// TestRecordNotFoundMapping verifies single-row queries surface dao.ErrNotFound so
-// repositories can keep the legacy "null means absent" behaviour.
+// TestRecordNotFoundMapping verifies that absent rows return ErrNotFound.
 func TestRecordNotFoundMapping(t *testing.T) {
 	gdb, ctx := openProbeDB(t)
 	d := New()
@@ -133,8 +130,5 @@ func TestRecordNotFoundMapping(t *testing.T) {
 	}
 	if _, err := d.QueryValidGroupBuyActivityId(ctx, gdb, -1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing valid activity error = %v, want ErrNotFound", err)
-	}
-	if _, err := d.QueryUnExecutedNotifyTaskByTeamId(ctx, gdb, "no-such-team"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing notify task error = %v, want ErrNotFound", err)
 	}
 }

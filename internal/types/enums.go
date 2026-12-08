@@ -2,9 +2,6 @@ package types
 
 import "fmt"
 
-// ---- ActivityStatusEnumVO ----
-
-// ActivityStatus mirrors com.buy.group.easy.types.enums.ActivityStatusEnumVO.
 type ActivityStatus int
 
 const (
@@ -28,8 +25,7 @@ func (s ActivityStatus) Info() string {
 	return "Unknown"
 }
 
-// ActivityStatusOf maps a raw db code to an ActivityStatus. Unknown codes fall
-// back to Create rather than panicking (the Java valueOf threw a RuntimeException).
+// ActivityStatusOf maps a stored code to an activity status.
 func ActivityStatusOf(code int) ActivityStatus {
 	switch ActivityStatus(code) {
 	case ActivityStatusCreate, ActivityStatusEffective, ActivityStatusOverdue, ActivityStatusAbandoned:
@@ -38,20 +34,13 @@ func ActivityStatusOf(code int) ActivityStatus {
 	return ActivityStatusCreate
 }
 
-// ---- GroupBuyOrderEnumVO ----
-
-// GroupBuyOrderStatus mirrors com.buy.group.easy.types.enums.GroupBuyOrderEnumVO.
 type GroupBuyOrderStatus int
 
 const (
 	GroupBuyOrderProgress GroupBuyOrderStatus = 0 // in progress
 	GroupBuyOrderComplete GroupBuyOrderStatus = 1 // complete
 	GroupBuyOrderFail     GroupBuyOrderStatus = 2 // failed
-	// GroupBuyOrderCompleteWithRefund is the db-only state (status = 3) written by
-	// paidTeam2Refund meaning "completed with refund". The legacy
-	// GroupBuyOrderEnumVO.valueOf threw on code 3, which crashed any later read of
-	// such a team. We map it to Complete so the team is still treated as formed for
-	// subsequent refunds.
+	// GroupBuyOrderCompleteWithRefund is stored as status 3 and treated as a formed team in domain decisions.
 	GroupBuyOrderCompleteWithRefund GroupBuyOrderStatus = 3
 )
 
@@ -82,9 +71,6 @@ func GroupBuyOrderStatusOf(code int) GroupBuyOrderStatus {
 	return GroupBuyOrderProgress
 }
 
-// ---- TradeOrderStatusEnumVO ----
-
-// TradeOrderStatus mirrors com.buy.group.easy.domain.trade.model.valobj.TradeOrderStatusEnumVO.
 type TradeOrderStatus int
 
 const (
@@ -105,8 +91,7 @@ func (s TradeOrderStatus) Info() string {
 	return "Created"
 }
 
-// TradeOrderStatusOf mirrors TradeOrderStatusEnumVO.valueOf: unknown codes fall
-// back to Create.
+// TradeOrderStatusOf maps a stored order status to its domain value.
 func TradeOrderStatusOf(code int) TradeOrderStatus {
 	switch TradeOrderStatus(code) {
 	case TradeOrderCreate, TradeOrderComplete, TradeOrderClose:
@@ -115,53 +100,33 @@ func TradeOrderStatusOf(code int) TradeOrderStatus {
 	return TradeOrderCreate
 }
 
-// ---- NotifyTypeEnumVO ----
-
-// NotifyType mirrors com.buy.group.easy.types.enums.NotifyTypeEnumVO.
+// NotifyType selects HTTP callbacks or Kafka delivery.
 type NotifyType string
 
 const (
-	NotifyTypeHTTP NotifyType = "HTTP"
-	NotifyTypeMQ   NotifyType = "MQ"
+	NotifyTypeHTTP  NotifyType = "HTTP"
+	NotifyTypeKafka NotifyType = "KAFKA"
 )
 
 func (t NotifyType) Info() string {
 	switch t {
 	case NotifyTypeHTTP:
 		return "HTTP callback"
-	case NotifyTypeMQ:
-		return "MQ message notification"
+	case NotifyTypeKafka:
+		return "Kafka notification"
 	}
 	return ""
 }
 
-// NotifyTypeOf maps a raw string to a NotifyType, defaulting to HTTP for unknown
-// values so reads never fail (the Java enum valueOf would throw).
-func NotifyTypeOf(code string) NotifyType {
-	switch NotifyType(code) {
-	case NotifyTypeHTTP:
-		return NotifyTypeHTTP
-	case NotifyTypeMQ:
-		return NotifyTypeMQ
-	}
-	return NotifyTypeHTTP
-}
-
-// ---- NotifyTaskHTTPEnumVO ----
-
-// NotifyTaskResult mirrors com.buy.group.easy.types.enums.NotifyTaskHTTPEnumVO.
-// The NULL variant (java code == null) is represented by the empty string.
+// NotifyTaskResult records the outcome of a notification attempt.
 type NotifyTaskResult string
 
 const (
 	NotifyTaskSuccess NotifyTaskResult = "success"
 	NotifyTaskError   NotifyTaskResult = "error"
-	NotifyTaskNull    NotifyTaskResult = ""
+	NotifyTaskPending NotifyTaskResult = ""
 )
 
-// ---- DiscountTypeEnum ----
-
-// DiscountType mirrors com.buy.group.easy.domain.activity.model.valobj.DiscountTypeEnum.
 type DiscountType int
 
 const (
@@ -188,35 +153,29 @@ func DiscountTypeOf(code int) DiscountType {
 	return DiscountTypeBase
 }
 
-// ---- TaskNotifyCategoryEnumVO ----
-
-// TaskNotifyCategory mirrors com.buy.group.easy.domain.trade.model.valobj.TaskNotifyCategoryEnumVO.
 type TaskNotifyCategory string
 
 const (
-	TaskNotifyTradeSettlement      TaskNotifyCategory = "trade_settlement"
-	TaskNotifyTradeUnpaid2Refund   TaskNotifyCategory = "trade_unpaid2refund"
-	TaskNotifyTradePaid2Refund     TaskNotifyCategory = "trade_paid2refund"
-	TaskNotifyTradePaidTeam2Refund TaskNotifyCategory = "trade_paid_team2refund"
+	TaskNotifyTradeSettlement                  TaskNotifyCategory = "trade_settlement"
+	TaskNotifyTradeRefundUnpaidOrder           TaskNotifyCategory = "unpaid_order_refund"
+	TaskNotifyTradeRefundPaidOrderInOpenTeam   TaskNotifyCategory = "paid_order_refund_open_team"
+	TaskNotifyTradeRefundPaidOrderInFormedTeam TaskNotifyCategory = "paid_order_refund_formed_team"
 )
 
 func (c TaskNotifyCategory) Info() string {
 	switch c {
 	case TaskNotifyTradeSettlement:
 		return "Trade settlement"
-	case TaskNotifyTradeUnpaid2Refund:
+	case TaskNotifyTradeRefundUnpaidOrder:
 		return "Trade refund - unpaid, team not formed"
-	case TaskNotifyTradePaid2Refund:
+	case TaskNotifyTradeRefundPaidOrderInOpenTeam:
 		return "Trade refund - paid, team not formed"
-	case TaskNotifyTradePaidTeam2Refund:
+	case TaskNotifyTradeRefundPaidOrderInFormedTeam:
 		return "Trade refund - paid, team formed"
 	}
 	return ""
 }
 
-// ---- TradeRefundBehaviorEnum ----
-
-// RefundBehavior mirrors TradeRefundBehaviorEntity.TradeRefundBehaviorEnum.
 type RefundBehavior string
 
 const (
@@ -237,9 +196,6 @@ func (b RefundBehavior) Info() string {
 	return ""
 }
 
-// ---- RefundTypeEnumVO ----
-
-// RefundType mirrors com.buy.group.easy.domain.trade.model.valobj.RefundTypeEnumVO.
 type RefundType string
 
 const (
@@ -247,20 +203,6 @@ const (
 	RefundTypePaidUnformed RefundType = "paid_unformed"
 	RefundTypePaidFormed   RefundType = "paid_formed"
 )
-
-// Strategy returns the strategy bean name for the refund type, matching the Java
-// enum's strategy field.
-func (r RefundType) Strategy() string {
-	switch r {
-	case RefundTypeUnpaidUnlock:
-		return "unpaid2RefundStrategy"
-	case RefundTypePaidUnformed:
-		return "paid2RefundStrategy"
-	case RefundTypePaidFormed:
-		return "paidTeam2RefundStrategy"
-	}
-	return ""
-}
 
 func (r RefundType) Info() string {
 	switch r {
@@ -274,7 +216,6 @@ func (r RefundType) Info() string {
 	return ""
 }
 
-// Matches mirrors each enum constant's matches(groupBuyOrderStatus, tradeOrderStatus).
 func (r RefundType) Matches(team GroupBuyOrderStatus, order TradeOrderStatus) bool {
 	switch r {
 	case RefundTypeUnpaidUnlock:
@@ -288,14 +229,9 @@ func (r RefundType) Matches(team GroupBuyOrderStatus, order TradeOrderStatus) bo
 	return false
 }
 
-// refundStrategyOrder is the iteration order used by getRefundStrategy (the Java
-// enum values() order).
-var refundStrategyOrder = []RefundType{RefundTypeUnpaidUnlock, RefundTypePaidUnformed, RefundTypePaidFormed}
-
-// GetRefundStrategy mirrors RefundTypeEnumVO.getRefundStrategy. It returns an
-// error for unsupported combinations instead of throwing a RuntimeException.
+// GetRefundStrategy selects a refund type for the team and order statuses.
 func GetRefundStrategy(team GroupBuyOrderStatus, order TradeOrderStatus) (RefundType, error) {
-	for _, rt := range refundStrategyOrder {
+	for _, rt := range [...]RefundType{RefundTypeUnpaidUnlock, RefundTypePaidUnformed, RefundTypePaidFormed} {
 		if rt.Matches(team, order) {
 			return rt, nil
 		}
@@ -303,7 +239,7 @@ func GetRefundStrategy(team GroupBuyOrderStatus, order TradeOrderStatus) (Refund
 	return "", fmt.Errorf("unsupported refund status combination: groupBuyOrderStatus=%d, tradeOrderStatus=%d", team, order)
 }
 
-// GetRefundTypeByCode mirrors RefundTypeEnumVO.getRefundTypeEnumVOByCode.
+// GetRefundTypeByCode validates the refund type received in a Kafka event.
 func GetRefundTypeByCode(code string) (RefundType, error) {
 	switch RefundType(code) {
 	case RefundTypeUnpaidUnlock, RefundTypePaidUnformed, RefundTypePaidFormed:

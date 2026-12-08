@@ -1,5 +1,4 @@
 # be261028 group-buy marketing system - build and run
-# Migrated from easy-group-buy (Java/Spring Boot) to Go + yukino_http + yukino_rpc + Kafka
 #
 # How to run: this machine runs an enterprise security agent (EDR) + macOS AMFI that
 # performs code-signing verification on the ad-hoc signed binaries under bin/ and

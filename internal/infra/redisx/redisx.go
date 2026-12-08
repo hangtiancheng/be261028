@@ -9,13 +9,10 @@ import (
 	"time"
 
 	"github.com/hangtiancheng/be261028/internal/config"
-	"github.com/hangtiancheng/be261028/internal/types"
 	"github.com/redis/go-redis/v9"
 )
 
-// RedisService wraps a go-redis client with the operations the legacy
-// RedissonService provided: JSON value caching, atomic counters, SETNX locks,
-// bitmaps and a reentrant-free distributed lock.
+// RedisService provides JSON caching, counters, bitmaps and distributed locks.
 type RedisService struct {
 	client *redis.Client
 }
@@ -95,9 +92,7 @@ func (r *RedisService) Decr(ctx context.Context, key string) (int64, error) {
 	return r.client.Decr(ctx, key).Result()
 }
 
-// Expire sets a TTL on an existing key, returning whether the key existed. A
-// non-positive ttl is ignored. It is used to bound the lifetime of counters that
-// the legacy implementation left to accumulate forever.
+// Expire sets a TTL and reports whether the key existed. Nonpositive TTLs are ignored.
 func (r *RedisService) Expire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	if ttl <= 0 {
 		return false, nil
@@ -114,8 +109,7 @@ func (r *RedisService) GetAtomicLong(ctx context.Context, key string) (int64, er
 	return v, err
 }
 
-// SetNx sets key to a sentinel with a TTL only if it does not exist, returning
-// whether the value was set. It mirrors RedissonService.setNx(key, expired, unit).
+// SetNx writes a sentinel with a TTL only when the key is absent.
 func (r *RedisService) SetNx(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	return r.client.SetNX(ctx, key, "lock", ttl).Result()
 }
@@ -131,34 +125,13 @@ func (r *RedisService) IsExists(ctx context.Context, key string) (bool, error) {
 	return n > 0, err
 }
 
-// BitSetExists reports whether the bitmap key exists.
-func (r *RedisService) BitSetExists(ctx context.Context, key string) (bool, error) {
-	return r.IsExists(ctx, key)
-}
-
 // BitSetGet reads a single bit.
 func (r *RedisService) BitSetGet(ctx context.Context, key string, offset int64) (bool, error) {
 	v, err := r.client.GetBit(ctx, key, offset).Result()
 	return v == 1, err
 }
 
-// BitSetSet writes a single bit.
-func (r *RedisService) BitSetSet(ctx context.Context, key string, offset int64, value bool) error {
-	bit := 0
-	if value {
-		bit = 1
-	}
-	return r.client.SetBit(ctx, key, offset, bit).Err()
-}
-
-// IndexFromUserId returns the bitmap offset for a user id (MD5 mod MaxInt32).
-func (r *RedisService) IndexFromUserId(userID string) int64 {
-	return types.IndexFromUserId(userID)
-}
-
-// DistLock is a single-owner distributed lock backed by SET NX PX plus a Lua
-// compare-and-delete release. It replaces the Redisson RLock usage for the notify
-// job and per-task callback locks.
+// DistLock uses SET NX PX to acquire a lock and an owner-checked Lua script to release it.
 type DistLock struct {
 	r     *RedisService
 	key   string

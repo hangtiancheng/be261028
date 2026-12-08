@@ -3,6 +3,7 @@ package rpc
 import (
 	"context"
 	"log"
+	"net/url"
 
 	"github.com/hangtiancheng/be261028/internal/api"
 	"github.com/hangtiancheng/be261028/internal/infra/metrics"
@@ -10,9 +11,7 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// TradeServer exposes the trade bounded context over yukino_rpc. LockMarketPayOrder
-// orchestrates the full legacy controller flow, calling back into the activity
-// service for the trial calculation.
+// TradeServer serves trade RPCs and requests trial pricing from activity before locking an order.
 type TradeServer struct {
 	lock        *trade.TradeLockOrderService
 	settlement  *trade.TradeSettlementOrderService
@@ -25,7 +24,6 @@ func NewTradeServer(lock *trade.TradeLockOrderService, settlement *trade.TradeSe
 	return &TradeServer{lock: lock, settlement: settlement, refund: refund, activityCli: activityCli}
 }
 
-// LockMarketPayOrder mirrors MarketTradeController.lockMarketPayOrder.
 func (s *TradeServer) LockMarketPayOrder(ctx context.Context, req *api.LockMarketPayOrderRequestDTO) (reply *api.LockOrderReply, err error) {
 	defer func() {
 		recordRPC("TradeService", "LockMarketPayOrder", reply.RPCResultRef(), err)
@@ -43,8 +41,7 @@ func (s *TradeServer) LockMarketPayOrder(ctx context.Context, req *api.LockMarke
 	log.Printf("[trade] lock market pay order request userId:%s req:%+v", userId, req)
 
 	if types.IsBlank(userId) || types.IsBlank(source) || types.IsBlank(channel) ||
-		types.IsBlank(goodsId) || activityId == 0 || notifyConfig == nil ||
-		(notifyConfig.NotifyType == string(types.NotifyTypeHTTP) && types.IsBlank(notifyConfig.NotifyUrl)) {
+		types.IsBlank(goodsId) || activityId == 0 || !validNotifyConfig(notifyConfig) {
 		return &api.LockOrderReply{RPCResult: resultFromCode(types.ResponseIllegalParam)}, nil
 	}
 
@@ -123,8 +120,7 @@ func (s *TradeServer) LockMarketPayOrder(ctx context.Context, req *api.LockMarke
 			PayPrice:       trial.PayPrice.Decimal,
 			OutTradeNo:     outTradeNo,
 			NotifyConfigVO: &trade.NotifyConfigVO{
-				NotifyType: types.NotifyTypeOf(notifyConfig.NotifyType),
-				NotifyMQ:   notifyConfig.NotifyMQ,
+				NotifyType: notifyConfig.NotifyType,
 				NotifyUrl:  notifyConfig.NotifyUrl,
 			},
 		})
@@ -145,7 +141,22 @@ func (s *TradeServer) LockMarketPayOrder(ctx context.Context, req *api.LockMarke
 	}, nil
 }
 
-// SettlementMarketPayOrder mirrors MarketTradeController.settlementMarketPayOrder.
+func validNotifyConfig(config *api.NotifyConfigVO) bool {
+	if config == nil {
+		return false
+	}
+	switch config.NotifyType {
+	case types.NotifyTypeKafka:
+		return true
+	case types.NotifyTypeHTTP:
+		callback, err := url.ParseRequestURI(config.NotifyUrl)
+		return err == nil && callback.Hostname() != "" &&
+			(callback.Scheme == "http" || callback.Scheme == "https")
+	default:
+		return false
+	}
+}
+
 func (s *TradeServer) SettlementMarketPayOrder(ctx context.Context, req *api.SettlementMarketPayOrderRequestDTO) (reply *api.SettlementReply, err error) {
 	defer func() {
 		recordRPC("TradeService", "SettlementMarketPayOrder", reply.RPCResultRef(), err)
@@ -178,7 +189,6 @@ func (s *TradeServer) SettlementMarketPayOrder(ctx context.Context, req *api.Set
 	}, nil
 }
 
-// RefundMarketPayOrder mirrors MarketTradeController.refundMarketPayOrder.
 func (s *TradeServer) RefundMarketPayOrder(ctx context.Context, req *api.RefundMarketPayOrderRequestDTO) (reply *api.RefundReply, err error) {
 	defer func() {
 		recordRPC("TradeService", "RefundMarketPayOrder", reply.RPCResultRef(), err)

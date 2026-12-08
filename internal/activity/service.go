@@ -9,8 +9,7 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// ActivityManageService mirrors the legacy ActivityManageServiceImpl: validation
-// plus delegation to the manage repository.
+// ActivityManageService validates activity changes before writing them.
 type ActivityManageService struct {
 	repo *ActivityManageRepository
 }
@@ -104,7 +103,6 @@ func (s *ActivityManageService) DisableActivity(ctx context.Context, activityId 
 	return s.repo.UpdateActivity(ctx, entity)
 }
 
-// validateActivity mirrors ActivityManageServiceImpl.validateActivity.
 func validateActivity(e *ActivityManageEntity) error {
 	if e.ActivityId == 0 {
 		return errors.New("activity id must not be empty")
@@ -141,13 +139,11 @@ func validateDiscountInfo(d *DiscountInfo) error {
 	if types.IsBlank(d.DiscountName) {
 		return errors.New("discount name must not be empty")
 	}
-	if types.IsBlank(d.MarketPlan) {
-		return errors.New("market plan must not be empty")
+	if d.DiscountType == int(types.DiscountTypeTag) && types.IsBlank(d.TagId) {
+		return errors.New("crowd tag ID is required for a crowd-tag discount")
 	}
-	if types.IsBlank(d.MarketExpr) {
-		return errors.New("market expression must not be empty")
-	}
-	return nil
+	_, _, err := parseDiscountExpression(d.DiscountMethod, d.DiscountExpression)
+	return err
 }
 
 func validateSkuInfo(k *SkuInfo) error {
@@ -157,12 +153,6 @@ func validateSkuInfo(k *SkuInfo) error {
 	if types.IsBlank(k.GoodsName) {
 		return errors.New("goods name must not be empty")
 	}
-	// Defect fix: the legacy validation paired each field with the other field's
-	// label (a blank source reported "channel must not be empty" and a blank
-	// channel reported "source must not be empty"), a copy-paste confusion carried
-	// over from the legacy DTO comments, which labelled the source field "channel"
-	// and the channel field "source". Messages now match the field actually being
-	// validated; the rejection behavior is unchanged.
 	if types.IsBlank(k.Source) {
 		return errors.New("source must not be empty")
 	}
@@ -175,7 +165,7 @@ func validateSkuInfo(k *SkuInfo) error {
 	return nil
 }
 
-// IndexGroupBuyMarketService mirrors the legacy IndexGroupBuyMarketServiceImpl.
+// IndexGroupBuyMarketService provides pricing and team queries for the storefront.
 type IndexGroupBuyMarketService struct {
 	repo  *ActivityRepository
 	trial *TrialService
@@ -191,8 +181,7 @@ func (s *IndexGroupBuyMarketService) IndexMarketTrial(ctx context.Context, req *
 	return s.trial.IndexMarketTrial(ctx, req)
 }
 
-// QueryInProgressUserGroupBuyOrderDetailList unions the owner and random
-// projections, mirroring the legacy method.
+// QueryInProgressUserGroupBuyOrderDetailList combines owned and sampled teams.
 func (s *IndexGroupBuyMarketService) QueryInProgressUserGroupBuyOrderDetailList(ctx context.Context, activityId int64, userId string, ownerCount, randomCount int) ([]*api.UserGroupBuyOrderDetailEntity, error) {
 	var union []*api.UserGroupBuyOrderDetailEntity
 	if ownerCount != 0 {
@@ -215,30 +204,4 @@ func (s *IndexGroupBuyMarketService) QueryInProgressUserGroupBuyOrderDetailList(
 // QueryTeamStatisticByActivityId delegates to the repository.
 func (s *IndexGroupBuyMarketService) QueryTeamStatisticByActivityId(ctx context.Context, activityId int64) (*api.TeamStatisticVO, error) {
 	return s.repo.QueryTeamStatisticByActivityId(ctx, activityId)
-}
-
-// TagService mirrors the legacy TagService.
-type TagService struct {
-	repo *TagRepository
-}
-
-// NewTagService wires the service.
-func NewTagService(repo *TagRepository) *TagService {
-	return &TagService{repo: repo}
-}
-
-// ExecTagBatchJob mirrors execTagBatchJob. The legacy implementation queries the
-// batch job, then writes a fixed demo user list into the tag bitmap and updates
-// the statistics counter; real user collection is a documented TODO upstream.
-func (s *TagService) ExecTagBatchJob(ctx context.Context, tagId, batchId string) error {
-	if _, err := s.repo.QueryCrowdTagsJobEntity(ctx, tagId, batchId); err != nil {
-		return err
-	}
-	userIds := []string{"u4", "gaofei", "u401", "u402", "u403"}
-	for _, uid := range userIds {
-		if err := s.repo.AddCrowdTagsUserId(ctx, tagId, uid); err != nil {
-			return err
-		}
-	}
-	return s.repo.UpdateCrowdTagsStatistics(ctx, tagId, len(userIds))
 }

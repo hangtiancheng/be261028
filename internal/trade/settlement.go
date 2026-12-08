@@ -7,7 +7,6 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// settlementDynamicContext mirrors TradeSettlementRuleFilterFactory.DynamicContext.
 type settlementDynamicContext struct {
 	marketPayOrderEntity *MarketPayOrderEntity
 	groupBuyTeamEntity   *GroupBuyTeamEntity
@@ -16,8 +15,7 @@ type settlementDynamicContext struct {
 // settlementFilter is one link of the settlement rule chain.
 type settlementFilter func(ctx context.Context, cmd *TradeSettlementRuleCommandEntity, dc *settlementDynamicContext) (*TradeSettlementRuleFilterBackEntity, error)
 
-// SettlementRuleChain mirrors the legacy tradeSettlementRuleFilter business linked
-// list: SC -> OutTradeNo -> Settable -> End.
+// SettlementRuleChain checks channel access, order status and the team payment window.
 type SettlementRuleChain struct {
 	repo *TradeRepository
 }
@@ -42,7 +40,6 @@ func (c *SettlementRuleChain) Apply(ctx context.Context, cmd *TradeSettlementRul
 	return nil, nil
 }
 
-// scRule mirrors SCRuleFilter (channel blacklist).
 func (c *SettlementRuleChain) scRule(ctx context.Context, cmd *TradeSettlementRuleCommandEntity, dc *settlementDynamicContext) (*TradeSettlementRuleFilterBackEntity, error) {
 	log.Printf("[trade] settlement rule filter - SC channel blacklist check userId:%s outTradeNo:%s", cmd.UserId, cmd.OutTradeNo)
 	if c.repo.IsSCBlackIntercept(cmd.Source, cmd.Channel) {
@@ -52,12 +49,7 @@ func (c *SettlementRuleChain) scRule(ctx context.Context, cmd *TradeSettlementRu
 	return nil, nil
 }
 
-// outTradeNoRule mirrors OutTradeNoRuleFilter (order exists and not refunded).
-//
-// Defect fix: an order that is already COMPLETE short-circuits the chain as an
-// idempotent success. The legacy filter let repeat settlement callbacks through
-// and the unguarded status update double-incremented the team's complete_count,
-// completing teams with fewer real payments than the target.
+// outTradeNoRule loads the order and returns success immediately for a duplicate settlement.
 func (c *SettlementRuleChain) outTradeNoRule(ctx context.Context, cmd *TradeSettlementRuleCommandEntity, dc *settlementDynamicContext) (*TradeSettlementRuleFilterBackEntity, error) {
 	log.Printf("[trade] settlement rule filter - outTradeNo check userId:%s outTradeNo:%s", cmd.UserId, cmd.OutTradeNo)
 	order, err := c.repo.QueryMarketPayOrderEntityByOutTradeNo(ctx, cmd.UserId, cmd.OutTradeNo)
@@ -80,7 +72,7 @@ func (c *SettlementRuleChain) outTradeNoRule(ctx context.Context, cmd *TradeSett
 	return nil, nil
 }
 
-// settableRule mirrors SettableRuleFilter (payment time within the team window).
+// settableRule checks that payment occurred within the team window.
 func (c *SettlementRuleChain) settableRule(ctx context.Context, cmd *TradeSettlementRuleCommandEntity, dc *settlementDynamicContext) (*TradeSettlementRuleFilterBackEntity, error) {
 	log.Printf("[trade] settlement rule filter - valid-time check userId:%s outTradeNo:%s", cmd.UserId, cmd.OutTradeNo)
 	team, err := c.repo.QueryGroupBuyTeamByTeamId(ctx, dc.marketPayOrderEntity.TeamId)
@@ -97,7 +89,6 @@ func (c *SettlementRuleChain) settableRule(ctx context.Context, cmd *TradeSettle
 	return nil, nil
 }
 
-// endRule mirrors EndRuleFilter (assemble the back entity).
 func (c *SettlementRuleChain) endRule(ctx context.Context, cmd *TradeSettlementRuleCommandEntity, dc *settlementDynamicContext) (*TradeSettlementRuleFilterBackEntity, error) {
 	log.Printf("[trade] settlement rule filter - end node userId:%s outTradeNo:%s", cmd.UserId, cmd.OutTradeNo)
 	team := dc.groupBuyTeamEntity

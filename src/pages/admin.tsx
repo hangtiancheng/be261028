@@ -1,7 +1,12 @@
 import { customElement, state } from "@yukino.js/lit-jsx";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { animate, stagger } from "motion";
-import { api, type ActivityUpsertBody, type AdminActivity } from "../lib/api";
+import {
+  api,
+  type ActivityUpsertBody,
+  type AdminActivity,
+  type DiscountMethod,
+} from "../lib/api";
 import { ICONS } from "../lib/icons";
 import { icon } from "@yukino.js/lit-jsx/community";
 import { navigate } from "@yukino.js/lit-jsx/community";
@@ -31,8 +36,8 @@ interface ActivityForm {
   discountName: string;
   discountDesc: string;
   discountType: string;
-  marketPlan: string;
-  marketExpr: string;
+  discountMethod: DiscountMethod;
+  discountExpression: string;
   tagId: string;
   goodsId: string;
   goodsName: string;
@@ -55,8 +60,8 @@ const emptyForm = (): ActivityForm => ({
   discountName: "",
   discountDesc: "",
   discountType: "0",
-  marketPlan: "ZJ",
-  marketExpr: "",
+  discountMethod: "FIXED_AMOUNT_OFF",
+  discountExpression: "",
   tagId: "",
   goodsId: "",
   goodsName: "",
@@ -77,11 +82,20 @@ const GROUP_TYPE_LABELS: Record<number, string> = {
   1: "Target-based",
 };
 
-const EXPR_HINTS: Record<string, string> = {
-  ZJ: "e.g. 20",
-  MJ: "e.g. 100,20",
-  N: "e.g. 80",
-  ZK: "e.g. 0.8",
+const DISCOUNT_METHODS: Record<
+  DiscountMethod,
+  { label: string; hint: string }
+> = {
+  FIXED_AMOUNT_OFF: { label: "Fixed amount off", hint: "Amount off, e.g. 20" },
+  THRESHOLD_AMOUNT_OFF: {
+    label: "Threshold amount off",
+    hint: "Minimum price, amount off, e.g. 100,20",
+  },
+  FIXED_PRICE: { label: "Fixed price", hint: "Final price, e.g. 80" },
+  PERCENTAGE_DISCOUNT: {
+    label: "Percentage discount",
+    hint: "Payable fraction, e.g. 0.8 for 20% off",
+  },
 };
 
 @customElement("x-admin-page")
@@ -176,7 +190,10 @@ export class AdminPage extends UiElement {
     });
   }
 
-  private setField(key: keyof ActivityForm, value: string): void {
+  private setField<K extends keyof ActivityForm>(
+    key: K,
+    value: ActivityForm[K],
+  ): void {
     this.form = { ...this.form, [key]: value };
   }
 
@@ -256,7 +273,7 @@ export class AdminPage extends UiElement {
       if (originalPrice === null) return;
       if (originalPrice <= 0)
         return void toast.error("Goods price must be greater than 0");
-      if (!f.discountName.trim() || !f.marketExpr.trim()) {
+      if (!f.discountName.trim() || !f.discountExpression.trim()) {
         return void toast.error(
           "Please fill in the discount name and expression",
         );
@@ -269,8 +286,8 @@ export class AdminPage extends UiElement {
         discountName: f.discountName.trim(),
         discountDesc: f.discountDesc.trim() || f.discountName.trim(),
         discountType: Number(f.discountType),
-        marketPlan: f.marketPlan,
-        marketExpr: f.marketExpr.trim(),
+        discountMethod: f.discountMethod,
+        discountExpression: f.discountExpression.trim(),
         tagId: f.tagId.trim() || undefined,
       };
       body.skuInfo = {
@@ -1056,33 +1073,34 @@ export class AdminPage extends UiElement {
                   </select>
                 </label>
                 <label className={labelCls}>
-                  Marketing plan
+                  Discount method
                   <select
                     className={inputCls}
-                    value={f.marketPlan}
+                    value={f.discountMethod}
                     onChange={(e) =>
                       this.setField(
-                        "marketPlan",
-                        (e.target as HTMLSelectElement).value,
+                        "discountMethod",
+                        (e.target as HTMLSelectElement).value as DiscountMethod,
                       )
                     }
                   >
-                    <option value="ZJ">ZJ · Direct deduction</option>
-                    <option value="MJ">MJ · Threshold discount</option>
-                    <option value="N">N · Fixed-price buy</option>
-                    <option value="ZK">ZK · Percentage off</option>
+                    {Object.entries(DISCOUNT_METHODS).map(
+                      ([method, { label }]) => (
+                        <option value={method}>{label}</option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <label className={labelCls}>
-                  Expression *
+                  Discount expression *
                   <input
                     type="text"
                     className={inputCls}
-                    value={f.marketExpr}
-                    placeholder={EXPR_HINTS[f.marketPlan]}
+                    value={f.discountExpression}
+                    placeholder={DISCOUNT_METHODS[f.discountMethod].hint}
                     onInput={(e) =>
                       this.setField(
-                        "marketExpr",
+                        "discountExpression",
                         (e.target as HTMLInputElement).value,
                       )
                     }

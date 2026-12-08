@@ -17,9 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// TradeRepository mirrors the legacy TradeRepository: all trade persistence plus
-// the Redis team-stock counters. Settlement and refund operations run in a
-// transaction; notify tasks are addressed by id (see the dao defect fix).
+// TradeRepository persists trade state and manages Redis counters for team stock.
 type TradeRepository struct {
 	db               *gorm.DB
 	dao              *dao.DAO
@@ -29,13 +27,11 @@ type TradeRepository struct {
 	topicTeamRefund  string
 }
 
-// NewTradeRepository wires the repository. topicTeamSuccess/topicTeamRefund are
-// the Kafka topics recorded on notify tasks (replacing the legacy routing keys).
+// NewTradeRepository wires persistence and the configured Kafka topics.
 func NewTradeRepository(db *gorm.DB, d *dao.DAO, redis *redisx.RedisService, dc *dcc.DCC, topicTeamSuccess, topicTeamRefund string) *TradeRepository {
 	return &TradeRepository{db: db, dao: d, redis: redis, dcc: dc, topicTeamSuccess: topicTeamSuccess, topicTeamRefund: topicTeamRefund}
 }
 
-// QueryMarketPayOrderEntityByOutTradeNo mirrors the legacy query.
 func (r *TradeRepository) QueryMarketPayOrderEntityByOutTradeNo(ctx context.Context, userId, outTradeNo string) (*MarketPayOrderEntity, error) {
 	po, err := r.dao.QueryGroupBuyOrderRecordByOutTradeNo(ctx, r.db, userId, outTradeNo)
 	if errors.Is(err, dao.ErrNotFound) {
@@ -55,9 +51,7 @@ func (r *TradeRepository) QueryMarketPayOrderEntityByOutTradeNo(ctx context.Cont
 	}, nil
 }
 
-// LockMarketPayOrder mirrors the legacy lockMarketPayOrder. It is wrapped in a
-// transaction so a failed order-list insert cannot leave an orphaned team row
-// (the legacy version was non-transactional).
+// LockMarketPayOrder writes the team and order in one transaction.
 func (r *TradeRepository) LockMarketPayOrder(ctx context.Context, agg *GroupBuyOrderAggregate) (*MarketPayOrderEntity, error) {
 	user := agg.UserEntity
 	payActivity := agg.PayActivityEntity
@@ -90,13 +84,12 @@ func (r *TradeRepository) LockMarketPayOrder(ctx context.Context, agg *GroupBuyO
 			LockCount:      1,
 			ValidStartTime: currentDate,
 			ValidEndTime:   validEndTime,
-			NotifyType:     string(notifyConfig.NotifyType),
-			NotifyUrl:      nullString(notifyConfig.NotifyUrl),
+			NotifyType:     notifyConfig.NotifyType,
+			NotifyUrl:      nullStringIfHTTP(notifyConfig.NotifyType, notifyConfig.NotifyUrl),
 		}
 		err := r.dao.InsertGroupBuyOrder(ctx, tx, order)
 		if err != nil && dao.IsDuplicateKey(err) {
-			// Defect fix: on a random-teamId unique-key collision, regenerate and retry
-			// once instead of surfacing the error to the user.
+			// Retry once with a new team ID if the generated ID collides.
 			log.Printf("[trade] team creation teamId collision, regenerating and retrying oldTeamId:%s", teamId)
 			teamId = randomNumeric(8)
 			order.TeamId = teamId
@@ -157,7 +150,6 @@ func (r *TradeRepository) LockMarketPayOrder(ctx context.Context, agg *GroupBuyO
 	}, nil
 }
 
-// QueryGroupBuyProgress mirrors the legacy query.
 func (r *TradeRepository) QueryGroupBuyProgress(ctx context.Context, teamId string) (*GroupBuyProgressVO, error) {
 	po, err := r.dao.QueryGroupBuyProgress(ctx, r.db, teamId)
 	if errors.Is(err, dao.ErrNotFound) {
@@ -173,9 +165,7 @@ func (r *TradeRepository) QueryGroupBuyProgress(ctx context.Context, teamId stri
 	}, nil
 }
 
-// QueryGroupBuyActivityEntityByActivityId mirrors the legacy query. A missing
-// activity yields a plain error (the legacy code dereferenced null, surfacing as
-// an unknown failure).
+// QueryGroupBuyActivityEntityByActivityId returns the activity settings used for locking.
 func (r *TradeRepository) QueryGroupBuyActivityEntityByActivityId(ctx context.Context, activityId int64) (*GroupBuyActivityEntity, error) {
 	po, err := r.dao.QueryGroupBuyActivityByActivityId(ctx, r.db, activityId)
 	if errors.Is(err, dao.ErrNotFound) {
@@ -200,13 +190,11 @@ func (r *TradeRepository) QueryGroupBuyActivityEntityByActivityId(ctx context.Co
 	}, nil
 }
 
-// QueryOrderCountByActivityId mirrors the legacy query.
 func (r *TradeRepository) QueryOrderCountByActivityId(ctx context.Context, activityId int64, userId string) (int, error) {
 	return r.dao.QueryOrderCountByActivityId(ctx, r.db, userId, activityId)
 }
 
-// QueryGroupBuyTeamByTeamId mirrors the legacy query, including the fixed
-// notifyMQ (team-success topic) on the notify config.
+// QueryGroupBuyTeamByTeamId loads team state and its notification configuration.
 func (r *TradeRepository) QueryGroupBuyTeamByTeamId(ctx context.Context, teamId string) (*GroupBuyTeamEntity, error) {
 	po, err := r.dao.QueryGroupBuyTeamByTeamId(ctx, r.db, teamId)
 	if errors.Is(err, dao.ErrNotFound) {
@@ -226,15 +214,13 @@ func (r *TradeRepository) QueryGroupBuyTeamByTeamId(ctx context.Context, teamId 
 		ValidEndTime:   po.ValidEndTime,
 		NotifyUrl:      po.NotifyUrl.String,
 		NotifyConfigVO: &NotifyConfigVO{
-			NotifyType: types.NotifyTypeOf(po.NotifyType),
+			NotifyType: po.NotifyType,
 			NotifyUrl:  po.NotifyUrl.String,
-			NotifyMQ:   r.topicTeamSuccess, // MQ callbacks always use the team-success topic
 		},
 	}, nil
 }
 
-// SettlementMarketPayOrder mirrors the legacy transactional settlement. It returns
-// a notify task only when this settlement completes the team.
+// SettlementMarketPayOrder records payment and creates a notification task if the team forms.
 func (r *TradeRepository) SettlementMarketPayOrder(ctx context.Context, agg *GroupBuyTeamSettlementAggregate) (*NotifyTaskEntity, error) {
 	user := agg.UserEntity
 	team := agg.GroupBuyTeamEntity
@@ -248,7 +234,7 @@ func (r *TradeRepository) SettlementMarketPayOrder(ctx context.Context, agg *Gro
 	defer tx.Rollback() //nolint:errcheck
 
 	// 1. Mark the order-detail row complete.
-	cnt, err := r.dao.UpdateOrderListStatus2COMPLETE(ctx, tx, user.UserId, paySuccess.OutTradeNo, paySuccess.OutTradeTime)
+	cnt, err := r.dao.MarkOrderPaid(ctx, tx, user.UserId, paySuccess.OutTradeNo, paySuccess.OutTradeTime)
 	if err != nil {
 		return nil, err
 	}
@@ -265,20 +251,14 @@ func (r *TradeRepository) SettlementMarketPayOrder(ctx context.Context, agg *Gro
 		return nil, types.NewAppError(types.ResponseUpdateZero)
 	}
 
-	// 3. If the target is met, form the team and record the callback task.
-	//
-	// Defect fix: the legacy version decided team completion from a pre-transaction
-	// snapshot (targetCount-completeCount==1). When the last two members settled
-	// concurrently, both read the stale completeCount, neither triggered completion,
-	// and the team stayed at status=0. Here we re-read the latest counts inside the
-	// transaction (holding the row lock) before deciding.
+	// Read the updated counts inside the transaction so concurrent settlements see consistent progress.
 	current, err := r.dao.QueryGroupBuyTeamByTeamId(ctx, tx, team.TeamId)
 	if err != nil {
 		return nil, err
 	}
 	var notifyTaskEntity *NotifyTaskEntity
 	if current.Status == int(types.GroupBuyOrderProgress) && current.CompleteCount >= current.TargetCount {
-		cnt, err = r.dao.UpdateOrderStatus2COMPLETE(ctx, tx, team.TeamId)
+		cnt, err = r.dao.MarkTeamFormed(ctx, tx, team.TeamId)
 		if err != nil {
 			return nil, err
 		}
@@ -300,8 +280,8 @@ func (r *TradeRepository) SettlementMarketPayOrder(ctx context.Context, agg *Gro
 		notifyTask := &dao.NotifyTask{
 			ActivityId:    team.ActivityId,
 			TeamId:        team.TeamId,
-			NotifyType:    string(notifyConfig.NotifyType),
-			NotifyMQ:      nullStringIfMQ(notifyConfig.NotifyType, notifyConfig.NotifyMQ),
+			NotifyType:    notifyConfig.NotifyType,
+			KafkaTopic:    nullStringIfKafka(notifyConfig.NotifyType, r.topicTeamSuccess),
 			NotifyUrl:     nullStringIfHTTP(notifyConfig.NotifyType, notifyConfig.NotifyUrl),
 			NotifyCount:   0,
 			NotifyStatus:  0,
@@ -314,8 +294,8 @@ func (r *TradeRepository) SettlementMarketPayOrder(ctx context.Context, agg *Gro
 		notifyTaskEntity = &NotifyTaskEntity{
 			Id:            id,
 			TeamId:        notifyTask.TeamId,
-			NotifyType:    types.NotifyTypeOf(notifyTask.NotifyType),
-			NotifyMQ:      notifyTask.NotifyMQ.String,
+			NotifyType:    notifyTask.NotifyType,
+			KafkaTopic:    notifyTask.KafkaTopic.String,
 			NotifyUrl:     notifyTask.NotifyUrl.String,
 			NotifyCount:   notifyTask.NotifyCount,
 			ParameterJson: notifyTask.ParameterJson,
@@ -328,12 +308,11 @@ func (r *TradeRepository) SettlementMarketPayOrder(ctx context.Context, agg *Gro
 	return notifyTaskEntity, nil
 }
 
-// IsSCBlackIntercept mirrors the DCC-backed blacklist check.
 func (r *TradeRepository) IsSCBlackIntercept(source, channel string) bool {
 	return r.dcc.IsSCBlackIntercept(source, channel)
 }
 
-// QueryUnExecutedNotifyTaskList mirrors the legacy query (status 0 or 2, limit 50).
+// QueryUnExecutedNotifyTaskList loads up to 50 pending or retryable tasks.
 func (r *TradeRepository) QueryUnExecutedNotifyTaskList(ctx context.Context) ([]*NotifyTaskEntity, error) {
 	tasks, err := r.dao.QueryUnExecutedNotifyTaskList(ctx, r.db, 50)
 	if err != nil {
@@ -342,26 +321,14 @@ func (r *TradeRepository) QueryUnExecutedNotifyTaskList(ctx context.Context) ([]
 	return toNotifyTaskEntities(tasks), nil
 }
 
-// QueryUnExecutedNotifyTaskListByTeamId mirrors the legacy team-scoped query.
-func (r *TradeRepository) QueryUnExecutedNotifyTaskListByTeamId(ctx context.Context, teamId string) ([]*NotifyTaskEntity, error) {
-	task, err := r.dao.QueryUnExecutedNotifyTaskByTeamId(ctx, r.db, teamId)
-	if errors.Is(err, dao.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return toNotifyTaskEntities([]*dao.NotifyTask{task}), nil
-}
-
 func toNotifyTaskEntities(tasks []*dao.NotifyTask) []*NotifyTaskEntity {
 	out := make([]*NotifyTaskEntity, 0, len(tasks))
 	for _, t := range tasks {
 		out = append(out, &NotifyTaskEntity{
 			Id:            t.Id,
 			TeamId:        t.TeamId,
-			NotifyType:    types.NotifyTypeOf(t.NotifyType),
-			NotifyMQ:      t.NotifyMQ.String,
+			NotifyType:    t.NotifyType,
+			KafkaTopic:    t.KafkaTopic.String,
 			NotifyUrl:     t.NotifyUrl.String,
 			NotifyCount:   t.NotifyCount,
 			ParameterJson: t.ParameterJson,
@@ -388,24 +355,9 @@ func (r *TradeRepository) UpdateNotifyTaskStatusRetry(ctx context.Context, id in
 	return int(n), err
 }
 
-// OccupyTeamStock mirrors the legacy Redis stock occupation, with two defect fixes.
-//
-// Invariant: occupy = incr + 1. The +1 accounts for the team leader's seat, which
-// is recorded via lock_count=1 in MySQL and never counted in the Redis teamStockKey.
-// Every subsequent joiner runs through this counter, so incr is the number of
-// joiners and occupy is the total team size including the leader. This is NOT an
-// off-by-one; do not "fix" it by dropping the +1.
-//
-// Defect fix 1 (legacy: rejected attempts never rolled back their INCR, permanently
-// inflating the counter so a later legitimate join could be refused): when the
-// capacity check fails we now DECR the counter to undo our speculative increment,
-// keeping it accurate.
-//
-// Defect fix 2 (legacy: teamStockKey/recoveryTeamStockKey had no TTL and grew
-// without bound): we now set a TTL of validTime+60 minutes, refreshed on each call,
-// so the counters expire shortly after the team's join window closes. Expiry is
-// safe because joins past the window are already rejected by the activity time
-// check (E0102), so a reset counter cannot cause overselling.
+// OccupyTeamStock reserves a joiner's seat. Redis counts joiners, and MySQL accounts
+// for the leader, so occupancy is the Redis counter plus one. Rejected reservations
+// undo their increment. The counters expire after the team window plus an hour.
 func (r *TradeRepository) OccupyTeamStock(ctx context.Context, teamStockKey, recoveryTeamStockKey string, target, validTime int) (bool, error) {
 	recoveryCount, err := r.redis.GetAtomicLong(ctx, recoveryTeamStockKey)
 	if err != nil {
@@ -444,7 +396,6 @@ func (r *TradeRepository) OccupyTeamStock(ctx context.Context, teamStockKey, rec
 	return lock, nil
 }
 
-// RecoveryTeamStock mirrors the legacy failure-recovery counter increment.
 func (r *TradeRepository) RecoveryTeamStock(ctx context.Context, recoveryTeamStockKey string, validTime int) error {
 	if types.IsBlank(recoveryTeamStockKey) {
 		return nil
@@ -453,9 +404,8 @@ func (r *TradeRepository) RecoveryTeamStock(ctx context.Context, recoveryTeamSto
 	return err
 }
 
-// Refund2AddRecovery mirrors the legacy idempotent stock recovery, guarded by a
-// per-order lock so a redelivered message cannot double-count.
-func (r *TradeRepository) Refund2AddRecovery(ctx context.Context, recoveryTeamStockKey, orderId string) error {
+// RestoreRefundedTeamStock uses a per-order lock to deduplicate stock recovery.
+func (r *TradeRepository) RestoreRefundedTeamStock(ctx context.Context, recoveryTeamStockKey, orderId string) error {
 	if types.IsBlank(recoveryTeamStockKey) || types.IsBlank(orderId) {
 		return nil
 	}
@@ -481,89 +431,85 @@ func (r *TradeRepository) Refund2AddRecovery(ctx context.Context, recoveryTeamSt
 
 // ---- refund operations ----
 
-// Unpaid2Refund mirrors the legacy transactional unpaid refund.
-func (r *TradeRepository) Unpaid2Refund(ctx context.Context, agg *GroupBuyRefundAggregate) (*NotifyTaskEntity, error) {
+func (r *TradeRepository) RefundUnpaidOrder(ctx context.Context, agg *GroupBuyRefundAggregate) (*NotifyTaskEntity, error) {
 	order := agg.TradeRefundOrderEntity
 	progress := agg.GroupBuyProgress
-	return r.runRefund(ctx, order, types.RefundTypeUnpaidUnlock, types.TaskNotifyTradeUnpaid2Refund, func(tx *gorm.DB) error {
-		cnt, err := r.dao.UpdateOrderListUnpaid2Refund(ctx, tx, order.UserId, order.OrderId)
+	return r.runRefund(ctx, order, types.RefundTypeUnpaidUnlock, types.TaskNotifyTradeRefundUnpaidOrder, func(tx *gorm.DB) error {
+		cnt, err := r.dao.CloseUnpaidOrder(ctx, tx, order.UserId, order.OrderId)
 		if err != nil {
 			return err
 		}
 		if cnt != 1 {
-			log.Printf("[trade] reverse flow - unpaid2Refund failed to update order status (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+			log.Printf("[trade] reverse flow - unpaid order refund failed to update order status (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 			return types.NewAppError(types.ResponseUpdateZero)
 		}
-		cnt, err = r.dao.UpdateOrderUnpaid2Refund(ctx, tx, order.TeamId, progress.LockCount)
+		cnt, err = r.dao.ReleaseUnpaidTeamSlot(ctx, tx, order.TeamId, progress.LockCount)
 		if err != nil {
 			return err
 		}
 		if cnt != 1 {
-			log.Printf("[trade] reverse flow - unpaid2Refund failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+			log.Printf("[trade] reverse flow - unpaid order refund failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 			return types.NewAppError(types.ResponseUpdateZero)
 		}
 		return nil
 	})
 }
 
-// Paid2Refund mirrors the legacy transactional paid (unformed team) refund.
-func (r *TradeRepository) Paid2Refund(ctx context.Context, agg *GroupBuyRefundAggregate) (*NotifyTaskEntity, error) {
+func (r *TradeRepository) RefundPaidOrderInOpenTeam(ctx context.Context, agg *GroupBuyRefundAggregate) (*NotifyTaskEntity, error) {
 	order := agg.TradeRefundOrderEntity
 	progress := agg.GroupBuyProgress
-	return r.runRefund(ctx, order, types.RefundTypePaidUnformed, types.TaskNotifyTradePaid2Refund, func(tx *gorm.DB) error {
-		cnt, err := r.dao.UpdateOrderListPaid2Refund(ctx, tx, order.UserId, order.OrderId)
+	return r.runRefund(ctx, order, types.RefundTypePaidUnformed, types.TaskNotifyTradeRefundPaidOrderInOpenTeam, func(tx *gorm.DB) error {
+		cnt, err := r.dao.ClosePaidOrder(ctx, tx, order.UserId, order.OrderId)
 		if err != nil {
 			return err
 		}
 		if cnt != 1 {
-			log.Printf("[trade] reverse flow - paid2Refund failed to update order status (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+			log.Printf("[trade] reverse flow - paid order refund in open team failed to update order status (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 			return types.NewAppError(types.ResponseUpdateZero)
 		}
-		cnt, err = r.dao.UpdateOrderPaid2Refund(ctx, tx, order.TeamId, progress.LockCount, progress.CompleteCount)
+		cnt, err = r.dao.ReleasePaidSlotInOpenTeam(ctx, tx, order.TeamId, progress.LockCount, progress.CompleteCount)
 		if err != nil {
 			return err
 		}
 		if cnt != 1 {
-			log.Printf("[trade] reverse flow - paid2Refund failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+			log.Printf("[trade] reverse flow - paid order refund in open team failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 			return types.NewAppError(types.ResponseUpdateZero)
 		}
 		return nil
 	})
 }
 
-// PaidTeam2Refund mirrors the legacy transactional paid (formed team) refund. The
-// team status transition (complete-with-refund vs failed) depends on whether the
-// last member refunded.
-func (r *TradeRepository) PaidTeam2Refund(ctx context.Context, agg *GroupBuyRefundAggregate) (*NotifyTaskEntity, error) {
+// RefundPaidOrderInFormedTeam updates the formed team and marks it failed when its last member refunds.
+func (r *TradeRepository) RefundPaidOrderInFormedTeam(ctx context.Context, agg *GroupBuyRefundAggregate) (*NotifyTaskEntity, error) {
 	order := agg.TradeRefundOrderEntity
 	progress := agg.GroupBuyProgress
 	teamStatus := agg.GroupBuyOrderStatus
-	return r.runRefund(ctx, order, types.RefundTypePaidFormed, types.TaskNotifyTradePaidTeam2Refund, func(tx *gorm.DB) error {
-		cnt, err := r.dao.UpdateOrderListPaidTeam2Refund(ctx, tx, order.UserId, order.OrderId)
+	return r.runRefund(ctx, order, types.RefundTypePaidFormed, types.TaskNotifyTradeRefundPaidOrderInFormedTeam, func(tx *gorm.DB) error {
+		cnt, err := r.dao.ClosePaidOrder(ctx, tx, order.UserId, order.OrderId)
 		if err != nil {
 			return err
 		}
 		if cnt != 1 {
-			log.Printf("[trade] reverse flow - paidTeam2Refund failed to update order status (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+			log.Printf("[trade] reverse flow - paid order refund in formed team failed to update order status (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 			return types.NewAppError(types.ResponseUpdateZero)
 		}
 		switch teamStatus {
 		case types.GroupBuyOrderComplete:
-			cnt, err = r.dao.UpdateOrderPaidTeam2Refund(ctx, tx, order.TeamId, progress.LockCount, progress.CompleteCount)
+			cnt, err = r.dao.RecordRefundInFormedTeam(ctx, tx, order.TeamId, progress.LockCount, progress.CompleteCount)
 			if err != nil {
 				return err
 			}
 			if cnt != 1 {
-				log.Printf("[trade] reverse flow - paidTeam2Refund failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+				log.Printf("[trade] reverse flow - paid order refund in formed team failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 				return types.NewAppError(types.ResponseUpdateZero)
 			}
 		case types.GroupBuyOrderFail:
-			cnt, err = r.dao.UpdateOrderPaidTeam2RefundFail(ctx, tx, order.TeamId, progress.LockCount, progress.CompleteCount)
+			cnt, err = r.dao.FailTeamAfterRefund(ctx, tx, order.TeamId, progress.LockCount, progress.CompleteCount)
 			if err != nil {
 				return err
 			}
 			if cnt != 1 {
-				log.Printf("[trade] reverse flow - updateTeamPaid2RefundFail failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
+				log.Printf("[trade] reverse flow - updateTeamRefundPaidOrderInOpenTeamFail failed to update team record (refund) userId:%s orderId:%s", order.UserId, order.OrderId)
 				return types.NewAppError(types.ResponseUpdateZero)
 			}
 		}
@@ -598,8 +544,8 @@ func (r *TradeRepository) runRefund(ctx context.Context, order *TradeRefundOrder
 		ActivityId:     order.ActivityId,
 		TeamId:         order.TeamId,
 		NotifyCategory: sql.NullString{String: string(category), Valid: true},
-		NotifyType:     string(types.NotifyTypeMQ),
-		NotifyMQ:       sql.NullString{String: r.topicTeamRefund, Valid: true},
+		NotifyType:     types.NotifyTypeKafka,
+		KafkaTopic:     sql.NullString{String: r.topicTeamRefund, Valid: true},
 		NotifyCount:    0,
 		NotifyStatus:   0,
 		ParameterJson:  string(parameterJson),
@@ -614,8 +560,8 @@ func (r *TradeRepository) runRefund(ctx context.Context, order *TradeRefundOrder
 	return &NotifyTaskEntity{
 		Id:            id,
 		TeamId:        notifyTask.TeamId,
-		NotifyType:    types.NotifyTypeMQ,
-		NotifyMQ:      notifyTask.NotifyMQ.String,
+		NotifyType:    types.NotifyTypeKafka,
+		KafkaTopic:    notifyTask.KafkaTopic.String,
 		NotifyCount:   notifyTask.NotifyCount,
 		ParameterJson: notifyTask.ParameterJson,
 	}, nil
@@ -630,9 +576,9 @@ func nullString(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: true}
 }
 
-func nullStringIfMQ(t types.NotifyType, mq string) sql.NullString {
-	if t == types.NotifyTypeMQ {
-		return nullString(mq)
+func nullStringIfKafka(t types.NotifyType, topic string) sql.NullString {
+	if t == types.NotifyTypeKafka {
+		return nullString(topic)
 	}
 	return sql.NullString{}
 }

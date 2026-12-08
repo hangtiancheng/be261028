@@ -5,9 +5,7 @@ import (
 	"fmt"
 )
 
-// AppError mirrors com.buy.group.easy.types.exception.AppException. It carries a
-// business response code and message and satisfies the builtin error interface so
-// it can flow through the RPC wire and be translated back at the gateway.
+// AppError carries a business response code and message across service boundaries.
 type AppError struct {
 	Code string
 	Info string
@@ -43,12 +41,7 @@ func (e *AppError) Error() string {
 
 func (e *AppError) Unwrap() error { return e.Cause }
 
-// AsAppError extracts an *AppError from an error chain, returning nil when the
-// error is not a business AppError.
-//
-// Defect fix: the lookup goes through errors.As instead of a direct type
-// assertion, so an AppError wrapped with fmt.Errorf("%w", ...) is still
-// recognized and its business code survives the trip across the RPC wire.
+// AsAppError finds a business error in an error chain.
 func AsAppError(err error) *AppError {
 	var ae *AppError
 	if errors.As(err, &ae) {

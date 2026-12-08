@@ -6,9 +6,7 @@ import (
 	"github.com/hangtiancheng/be261028/internal/dao"
 )
 
-// TestDedupeBriefsByTeam covers the random team-list defect fix: several orders of
-// the same team must collapse to one candidate slot, otherwise duplicates consume
-// the sample and the homepage can show no teams while joinable teams exist.
+// TestDedupeBriefsByTeam verifies that each candidate team occupies one sample slot.
 func TestDedupeBriefsByTeam(t *testing.T) {
 	briefs := []*dao.OrderListBrief{
 		{UserId: "a", TeamId: "t1"},

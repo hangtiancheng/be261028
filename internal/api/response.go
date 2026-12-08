@@ -1,7 +1,6 @@
 package api
 
-// Response mirrors com.buy.group.easy.api.response.Response<T>, the uniform REST
-// envelope returned by every legacy endpoint.
+// Response is the common HTTP response envelope.
 type Response struct {
 	Code string `json:"code"`
 	Info string `json:"info"`

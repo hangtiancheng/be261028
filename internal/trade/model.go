@@ -1,6 +1,4 @@
-// Package trade implements the trade bounded context: order locking, settlement,
-// refunds, the notify-task callback machinery and the Redis-backed team stock.
-// It mirrors the legacy easy-group-buy-domain trade package.
+// Package trade handles order locking, settlement, refunds and notification tasks.
 package trade
 
 import (
@@ -10,21 +8,16 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// NotifyConfigVO mirrors com.buy.group.easy.domain.trade.model.valobj.NotifyConfigVO.
 type NotifyConfigVO struct {
 	NotifyType types.NotifyType
-	NotifyMQ   string
 	NotifyUrl  string
 }
 
-// UserEntity mirrors com.buy.group.easy.domain.trade.model.entity.UserEntity.
 type UserEntity struct {
 	UserId string
 }
 
-// MarketPayOrderEntity mirrors com.buy.group.easy.domain.trade.model.entity.MarketPayOrderEntity.
-// ActivityId is carried alongside so idempotent settlement replies can be built
-// without an extra team lookup.
+// MarketPayOrderEntity includes the activity ID needed for repeat settlement replies.
 type MarketPayOrderEntity struct {
 	TeamId           string
 	OrderId          string
@@ -35,7 +28,6 @@ type MarketPayOrderEntity struct {
 	TradeOrderStatus types.TradeOrderStatus
 }
 
-// GroupBuyActivityEntity mirrors com.buy.group.easy.domain.trade.model.entity.GroupBuyActivityEntity.
 type GroupBuyActivityEntity struct {
 	ActivityId     int64
 	ActivityName   string
@@ -51,7 +43,6 @@ type GroupBuyActivityEntity struct {
 	TagScope       string
 }
 
-// GroupBuyTeamEntity mirrors com.buy.group.easy.domain.trade.model.entity.GroupBuyTeamEntity.
 type GroupBuyTeamEntity struct {
 	TeamId         string
 	ActivityId     int64
@@ -65,25 +56,21 @@ type GroupBuyTeamEntity struct {
 	NotifyConfigVO *NotifyConfigVO
 }
 
-// NotifyTaskEntity mirrors com.buy.group.easy.domain.trade.model.entity.NotifyTaskEntity.
-// Id is added so status updates target a single task (see the notify_task defect
-// fix in the dao package).
+// NotifyTaskEntity represents a callback task whose status is tracked by row ID.
 type NotifyTaskEntity struct {
 	Id            int64
 	TeamId        string
 	NotifyType    types.NotifyType
-	NotifyMQ      string
+	KafkaTopic    string
 	NotifyUrl     string
 	NotifyCount   int
 	ParameterJson string
 }
 
-// LockKey mirrors NotifyTaskEntity.lockKey.
 func (n *NotifyTaskEntity) LockKey() string {
 	return "be261028_notify_job_lock_key_" + n.TeamId
 }
 
-// PayActivityEntity mirrors com.buy.group.easy.domain.trade.model.entity.PayActivityEntity.
 type PayActivityEntity struct {
 	TeamId       string
 	ActivityId   int64
@@ -94,7 +81,6 @@ type PayActivityEntity struct {
 	TargetCount  int
 }
 
-// PayDiscountEntity mirrors com.buy.group.easy.domain.trade.model.entity.PayDiscountEntity.
 type PayDiscountEntity struct {
 	Source         string
 	Channel        string
@@ -107,7 +93,6 @@ type PayDiscountEntity struct {
 	NotifyConfigVO *NotifyConfigVO
 }
 
-// GroupBuyOrderAggregate mirrors com.buy.group.easy.domain.trade.model.aggregate.GroupBuyOrderAggregate.
 type GroupBuyOrderAggregate struct {
 	UserEntity         *UserEntity
 	PayActivityEntity  *PayActivityEntity
@@ -115,14 +100,12 @@ type GroupBuyOrderAggregate struct {
 	UserTakeOrderCount int
 }
 
-// GroupBuyProgressVO mirrors com.buy.group.easy.domain.trade.model.valobj.GroupBuyProgressVO.
 type GroupBuyProgressVO struct {
 	TargetCount   int
 	CompleteCount int
 	LockCount     int
 }
 
-// TradePaySuccessEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradePaySuccessEntity.
 type TradePaySuccessEntity struct {
 	Source       string
 	Channel      string
@@ -131,7 +114,6 @@ type TradePaySuccessEntity struct {
 	OutTradeTime time.Time
 }
 
-// TradePaySettlementEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradePaySettlementEntity.
 type TradePaySettlementEntity struct {
 	Source     string
 	Channel    string
@@ -141,27 +123,23 @@ type TradePaySettlementEntity struct {
 	OutTradeNo string
 }
 
-// GroupBuyTeamSettlementAggregate mirrors com.buy.group.easy.domain.trade.model.aggregate.GroupBuyTeamSettlementAggregate.
 type GroupBuyTeamSettlementAggregate struct {
 	UserEntity            *UserEntity
 	GroupBuyTeamEntity    *GroupBuyTeamEntity
 	TradePaySuccessEntity *TradePaySuccessEntity
 }
 
-// TradeLockRuleCommandEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeLockRuleCommandEntity.
 type TradeLockRuleCommandEntity struct {
 	UserId     string
 	ActivityId int64
 	TeamId     string
 }
 
-// TradeLockRuleFilterBackEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeLockRuleFilterBackEntity.
 type TradeLockRuleFilterBackEntity struct {
 	UserTakeOrderCount   int
 	RecoveryTeamStockKey string
 }
 
-// TradeSettlementRuleCommandEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeSettlementRuleCommandEntity.
 type TradeSettlementRuleCommandEntity struct {
 	Source       string
 	Channel      string
@@ -170,10 +148,8 @@ type TradeSettlementRuleCommandEntity struct {
 	OutTradeTime time.Time
 }
 
-// TradeSettlementRuleFilterBackEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeSettlementRuleFilterBackEntity.
-// AlreadySettled marks a repeat settlement of an already-completed order; the
-// service answers it as an idempotent success instead of re-running the
-// transaction (which the legacy code did, double-counting the team).
+// TradeSettlementRuleFilterBackEntity carries the inputs for settlement.
+// AlreadySettled identifies a repeat callback that can return success immediately.
 type TradeSettlementRuleFilterBackEntity struct {
 	TeamId         string
 	ActivityId     int64
@@ -187,7 +163,6 @@ type TradeSettlementRuleFilterBackEntity struct {
 	AlreadySettled bool
 }
 
-// TradeRefundCommandEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeRefundCommandEntity.
 type TradeRefundCommandEntity struct {
 	UserId     string
 	OutTradeNo string
@@ -195,7 +170,6 @@ type TradeRefundCommandEntity struct {
 	Channel    string
 }
 
-// TradeRefundOrderEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeRefundOrderEntity.
 type TradeRefundOrderEntity struct {
 	UserId     string
 	TeamId     string
@@ -203,7 +177,6 @@ type TradeRefundOrderEntity struct {
 	OrderId    string
 }
 
-// TradeRefundBehaviorEntity mirrors com.buy.group.easy.domain.trade.model.entity.TradeRefundBehaviorEntity.
 type TradeRefundBehaviorEntity struct {
 	UserId   string
 	OrderId  string
@@ -211,31 +184,27 @@ type TradeRefundBehaviorEntity struct {
 	Behavior types.RefundBehavior
 }
 
-// GroupBuyRefundAggregate mirrors com.buy.group.easy.domain.trade.model.aggregate.GroupBuyRefundAggregate.
 type GroupBuyRefundAggregate struct {
 	TradeRefundOrderEntity *TradeRefundOrderEntity
 	GroupBuyProgress       *GroupBuyProgressVO
 	GroupBuyOrderStatus    types.GroupBuyOrderStatus
 }
 
-// BuildUnpaid2RefundAggregate mirrors GroupBuyRefundAggregate.buildUnpaid2RefundAggregate.
-func BuildUnpaid2RefundAggregate(order *TradeRefundOrderEntity, lockCount int) *GroupBuyRefundAggregate {
+func BuildRefundUnpaidOrderAggregate(order *TradeRefundOrderEntity, lockCount int) *GroupBuyRefundAggregate {
 	return &GroupBuyRefundAggregate{
 		TradeRefundOrderEntity: order,
 		GroupBuyProgress:       &GroupBuyProgressVO{LockCount: lockCount},
 	}
 }
 
-// BuildPaid2RefundAggregate mirrors GroupBuyRefundAggregate.buildPaid2RefundAggregate.
-func BuildPaid2RefundAggregate(order *TradeRefundOrderEntity, lockCount, completeCount int) *GroupBuyRefundAggregate {
+func BuildRefundPaidOrderInOpenTeamAggregate(order *TradeRefundOrderEntity, lockCount, completeCount int) *GroupBuyRefundAggregate {
 	return &GroupBuyRefundAggregate{
 		TradeRefundOrderEntity: order,
 		GroupBuyProgress:       &GroupBuyProgressVO{LockCount: lockCount, CompleteCount: completeCount},
 	}
 }
 
-// BuildPaidTeam2RefundAggregate mirrors GroupBuyRefundAggregate.buildPaidTeam2RefundAggregate.
-func BuildPaidTeam2RefundAggregate(order *TradeRefundOrderEntity, lockCount, completeCount int, status types.GroupBuyOrderStatus) *GroupBuyRefundAggregate {
+func BuildRefundPaidOrderInFormedTeamAggregate(order *TradeRefundOrderEntity, lockCount, completeCount int, status types.GroupBuyOrderStatus) *GroupBuyRefundAggregate {
 	return &GroupBuyRefundAggregate{
 		TradeRefundOrderEntity: order,
 		GroupBuyProgress:       &GroupBuyProgressVO{LockCount: lockCount, CompleteCount: completeCount},
@@ -243,8 +212,7 @@ func BuildPaidTeam2RefundAggregate(order *TradeRefundOrderEntity, lockCount, com
 	}
 }
 
-// TeamRefundSuccess mirrors com.buy.group.easy.domain.trade.model.valobj.TeamRefundSuccess,
-// the payload published on the team-refund topic and consumed to restore stock.
+// TeamRefundSuccess is the Kafka event used to recover stock after a refund.
 type TeamRefundSuccess struct {
 	Type       string `json:"type"`
 	UserId     string `json:"userId"`
@@ -253,8 +221,7 @@ type TeamRefundSuccess struct {
 	OrderId    string `json:"orderId"`
 }
 
-// TeamSuccessMessage mirrors the settlement notify payload published on the
-// team-success topic.
+// TeamSuccessMessage is the Kafka and HTTP notification payload for a formed team.
 type TeamSuccessMessage struct {
 	Result         string   `json:"result"`
 	TeamId         string   `json:"teamId"`

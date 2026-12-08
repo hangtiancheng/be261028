@@ -1,6 +1,4 @@
-// Package gateway implements the be261028 HTTP edge: it exposes the legacy REST
-// endpoints on top of yukino_http and forwards to the activity and trade services
-// over yukino_rpc. It mirrors the legacy trigger-layer controllers.
+// Package gateway serves the public HTTP API and delegates to activity and trade over RPC.
 package gateway
 
 import (
@@ -35,11 +33,11 @@ func New(activity *rpc.ActivityClient, trade *rpc.TradeClient, dc *dcc.DCC, redi
 		trade:        trade,
 		dcc:          dc,
 		redis:        redis,
-		indexLimiter: NewRateLimiter(time.Second), // 1 req/s per userId, mirroring permitsPerSecond=1.0
+		indexLimiter: NewRateLimiter(time.Second), // 1 request per second per user ID
 	}
 }
 
-// Register wires all legacy routes onto the application.
+// Register attaches the API routes to the HTTP server.
 func (g *Gateway) Register(app *yukino_http.Application) {
 	// Cross-cutting middleware: CORS + trace id + request body bound.
 	app.Use(g.cors(), g.traceId(), g.bodyLimit())
@@ -203,8 +201,7 @@ func (g *Gateway) queryGroupBuyMarketConfig(ctx *yukino_http.Context) {
 		ctx.JSON(&api.Response{Code: types.ResponseUnError.Code, Info: types.ResponseUnError.Info})
 		return
 	}
-	// Rate limit: one request per second per userId; exceeding it returns
-	// RATE_LIMITER (mirrors the legacy fallbackMethod).
+	// Allow one request per second per user ID.
 	if !g.indexLimiter.Allow(req.UserId) {
 		ctx.JSON(&api.Response{Code: types.ResponseRateLimiter.Code, Info: types.ResponseRateLimiter.Info})
 		return
@@ -263,8 +260,7 @@ func (g *Gateway) refundMarketPayOrder(ctx *yukino_http.Context) {
 
 // ---- test handler ----
 
-// groupBuyNotify mirrors TestApiClientController.groupBuyNotify: a fake third-party
-// callback receiver that always answers "success".
+// groupBuyNotify simulates a successful third-party callback for the storefront demo.
 func (g *Gateway) groupBuyNotify(ctx *yukino_http.Context) {
 	var req api.NotifyRequestDTO
 	if err := ctx.BindJSON(&req); err != nil {
@@ -276,10 +272,7 @@ func (g *Gateway) groupBuyNotify(ctx *yukino_http.Context) {
 
 // ---- middleware ----
 
-// maxBodyBytes bounds inbound request bodies. yukino_http's BindJSON has no
-// built-in size limit, while the legacy Spring stack rejected oversized posts
-// (2MB default); 1MB is far above any legitimate DTO here and keeps a hostile
-// or buggy client from forcing unbounded memory use. Defect fix (hardening).
+// maxBodyBytes caps the size of inbound JSON request bodies.
 const maxBodyBytes = 1 << 20
 
 // bodyLimit wraps the request body in an http.MaxBytesReader so oversized
@@ -293,7 +286,6 @@ func (g *Gateway) bodyLimit() yukino_http.Middleware {
 	}
 }
 
-// cors mirrors @CrossOrigin("*").
 func (g *Gateway) cors() yukino_http.Middleware {
 	return func(ctx *yukino_http.Context, next func()) {
 		ctx.Set("Access-Control-Allow-Origin", "*")
@@ -307,7 +299,7 @@ func (g *Gateway) cors() yukino_http.Middleware {
 	}
 }
 
-// traceId mirrors TraceIdFilter: attach a request-scoped trace id.
+// traceId attaches a request-scoped trace ID.
 func (g *Gateway) traceId() yukino_http.Middleware {
 	return func(ctx *yukino_http.Context, next func()) {
 		traceId := ctx.Get("trace-id")
@@ -349,7 +341,7 @@ type simpleError struct{ msg string }
 
 func (e *simpleError) Error() string { return e.msg }
 
-// newTraceId produces a random trace id, mirroring TraceIdFilter's UUID.
+// newTraceId generates a random trace ID.
 func newTraceId() string {
 	const hexChars = "0123456789abcdef"
 	buf := make([]byte, 16)
@@ -370,12 +362,7 @@ func newTraceId() string {
 	return string(out)
 }
 
-// RateLimiter is a per-key limiter allowing one request per interval, mirroring
-// the legacy RateLimiterAccessInterceptor(permitsPerSecond=1.0).
-//
-// Defect fix: the legacy interceptor kept an ever-growing map. Entries older than
-// the interval can no longer influence a decision, so they are swept periodically
-// (and whenever the map grows past a cap) to bound memory.
+// RateLimiter allows one request per key within an interval and evicts expired entries.
 type RateLimiter struct {
 	mu          sync.Mutex
 	last        map[string]time.Time

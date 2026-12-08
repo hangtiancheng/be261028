@@ -5,29 +5,26 @@ package rpc
 import (
 	"context"
 	"log"
+	"strconv"
 
 	"github.com/hangtiancheng/be261028/internal/activity"
 	"github.com/hangtiancheng/be261028/internal/api"
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// ActivityServer exposes the activity bounded context over yukino_rpc. It mirrors
-// the legacy AdminController + MarketIndexController orchestration plus the
-// domain services, so the gateway can stay a thin HTTP layer.
+// ActivityServer exposes activity administration and storefront queries over RPC.
 type ActivityServer struct {
 	manage *activity.ActivityManageService
 	index  *activity.IndexGroupBuyMarketService
-	tag    *activity.TagService
 }
 
 // NewActivityServer wires the server.
-func NewActivityServer(manage *activity.ActivityManageService, index *activity.IndexGroupBuyMarketService, tag *activity.TagService) *ActivityServer {
-	return &ActivityServer{manage: manage, index: index, tag: tag}
+func NewActivityServer(manage *activity.ActivityManageService, index *activity.IndexGroupBuyMarketService) *ActivityServer {
+	return &ActivityServer{manage: manage, index: index}
 }
 
-// ---- admin (mirrors AdminController: SUCCESS/ERROR envelope) ----
+// ---- Activity administration ----
 
-// CreateActivity mirrors AdminController.createActivity.
 func (s *ActivityServer) CreateActivity(ctx context.Context, req *api.ActivityManageRequestDTO) (reply *api.ActivityManageReply, err error) {
 	defer func() { recordRPC("ActivityService", "CreateActivity", reply.RPCResultRef(), err) }()
 	entity := requestDTOToEntity(req)
@@ -44,7 +41,6 @@ func (s *ActivityServer) CreateActivity(ctx context.Context, req *api.ActivityMa
 	}, nil
 }
 
-// UpdateActivity mirrors AdminController.updateActivity.
 func (s *ActivityServer) UpdateActivity(ctx context.Context, req *api.ActivityManageRequestDTO) (reply *api.ActivityManageReply, err error) {
 	defer func() { recordRPC("ActivityService", "UpdateActivity", reply.RPCResultRef(), err) }()
 	entity := requestDTOToEntity(req)
@@ -61,7 +57,6 @@ func (s *ActivityServer) UpdateActivity(ctx context.Context, req *api.ActivityMa
 	}, nil
 }
 
-// DeleteActivity mirrors AdminController.deleteActivity.
 func (s *ActivityServer) DeleteActivity(ctx context.Context, req *api.ActivityIdRequest) (reply *api.ActivityManageReply, err error) {
 	defer func() { recordRPC("ActivityService", "DeleteActivity", reply.RPCResultRef(), err) }()
 	result, err := s.manage.DeleteActivity(ctx, req.ActivityId)
@@ -85,7 +80,6 @@ func (s *ActivityServer) DeleteActivity(ctx context.Context, req *api.ActivityId
 	}, nil
 }
 
-// GetActivityDetail mirrors AdminController.getActivityDetail.
 func (s *ActivityServer) GetActivityDetail(ctx context.Context, req *api.ActivityIdRequest) (reply *api.ActivityManageReply, err error) {
 	defer func() { recordRPC("ActivityService", "GetActivityDetail", reply.RPCResultRef(), err) }()
 	entity, err := s.manage.GetActivityDetail(ctx, req.ActivityId)
@@ -103,7 +97,6 @@ func (s *ActivityServer) GetActivityDetail(ctx context.Context, req *api.Activit
 	}, nil
 }
 
-// GetActivityList mirrors AdminController.getActivityList.
 func (s *ActivityServer) GetActivityList(ctx context.Context, req *api.EmptyRequest) (reply *api.ActivityListReply, err error) {
 	defer func() { recordRPC("ActivityService", "GetActivityList", reply.RPCResultRef(), err) }()
 	entities, err := s.manage.GetActivityList(ctx)
@@ -125,7 +118,6 @@ func (s *ActivityServer) GetActivityList(ctx context.Context, req *api.EmptyRequ
 	}, nil
 }
 
-// EnableActivity mirrors AdminController.enableActivity.
 func (s *ActivityServer) EnableActivity(ctx context.Context, req *api.ActivityIdRequest) (reply *api.ActivityManageReply, err error) {
 	defer func() { recordRPC("ActivityService", "EnableActivity", reply.RPCResultRef(), err) }()
 	entity, err := s.manage.EnableActivity(ctx, req.ActivityId)
@@ -143,7 +135,6 @@ func (s *ActivityServer) EnableActivity(ctx context.Context, req *api.ActivityId
 	}, nil
 }
 
-// DisableActivity mirrors AdminController.disableActivity.
 func (s *ActivityServer) DisableActivity(ctx context.Context, req *api.ActivityIdRequest) (reply *api.ActivityManageReply, err error) {
 	defer func() { recordRPC("ActivityService", "DisableActivity", reply.RPCResultRef(), err) }()
 	entity, err := s.manage.DisableActivity(ctx, req.ActivityId)
@@ -161,11 +152,9 @@ func (s *ActivityServer) DisableActivity(ctx context.Context, req *api.ActivityI
 	}, nil
 }
 
-// ---- market index (mirrors MarketIndexController) ----
+// ---- Storefront ----
 
-// QueryGroupBuyMarketConfig mirrors MarketIndexController.queryGroupBuyMarketConfig:
-// trial calculation, in-progress team list and team statistics assembled into one
-// response.
+// QueryGroupBuyMarketConfig returns trial pricing, joinable teams and team statistics.
 func (s *ActivityServer) QueryGroupBuyMarketConfig(ctx context.Context, req *api.GoodsMarketRequestDTO) (reply *api.MarketConfigReply, err error) {
 	defer func() { recordRPC("ActivityService", "QueryGroupBuyMarketConfig", reply.RPCResultRef(), err) }()
 	log.Printf("[activity] query group-buy market config start userId:%s goodsId:%s", req.UserId, req.GoodsId)
@@ -185,6 +174,9 @@ func (s *ActivityServer) QueryGroupBuyMarketConfig(ctx context.Context, req *api
 	if trial.GroupBuyActivityDiscountVO == nil {
 		return &api.MarketConfigReply{RPCResult: resultFromCode(types.ResponseE0002)}, nil
 	}
+	if !trial.IsVisible {
+		return &api.MarketConfigReply{RPCResult: resultFromCode(types.ResponseE0007)}, nil
+	}
 	activityId := trial.GroupBuyActivityDiscountVO.ActivityId
 
 	details, err := s.index.QueryInProgressUserGroupBuyOrderDetailList(ctx, activityId, req.UserId, 1, 2)
@@ -198,7 +190,8 @@ func (s *ActivityServer) QueryGroupBuyMarketConfig(ctx context.Context, req *api
 
 	goods := &api.Goods{
 		GoodsId:        trial.GoodsId,
-		ActivityId:     formatInt64(activityId),
+		GoodsName:      trial.GoodsName,
+		ActivityId:     strconv.FormatInt(activityId, 10),
 		OriginalPrice:  trial.OriginalPrice,
 		DeductionPrice: trial.DeductionPrice,
 		PayPrice:       trial.PayPrice,
@@ -242,17 +235,6 @@ func (s *ActivityServer) IndexMarketTrial(ctx context.Context, req *api.MarketPr
 	return &api.MarketTrialReply{RPCResult: resultFromCode(types.ResponseSuccess), Data: trial}, nil
 }
 
-// ExecTagBatchJob exposes the crowd-tag batch job.
-func (s *ActivityServer) ExecTagBatchJob(ctx context.Context, req *api.TagBatchJobRequest) (reply *api.RPCResult, err error) {
-	defer func() { recordRPC("ActivityService", "ExecTagBatchJob", reply, err) }()
-	if jobErr := s.tag.ExecTagBatchJob(ctx, req.TagId, req.BatchId); jobErr != nil {
-		res := resultFromError(jobErr)
-		return &res, nil
-	}
-	res := resultFromCode(types.ResponseSuccess)
-	return &res, nil
-}
-
 // ---- helpers ----
 
 func activityErrorReply(prefix string, err error) *api.ActivityManageReply {
@@ -274,26 +256,4 @@ func resultFromError(err error) api.RPCResult {
 		return api.RPCResult{Code: ae.Code, Info: ae.Info}
 	}
 	return api.RPCResult{Code: types.ResponseUnError.Code, Info: types.ResponseUnError.Info}
-}
-
-func formatInt64(n int64) string {
-	if n == 0 {
-		return "0"
-	}
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	var buf [20]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	if neg {
-		i--
-		buf[i] = '-'
-	}
-	return string(buf[i:])
 }

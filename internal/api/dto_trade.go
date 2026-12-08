@@ -4,14 +4,11 @@ import (
 	"github.com/hangtiancheng/be261028/internal/types"
 )
 
-// NotifyConfigVO mirrors LockMarketPayOrderRequestDTO.NotifyConfigVO.
 type NotifyConfigVO struct {
-	NotifyType string `json:"notifyType"`
-	NotifyMQ   string `json:"notifyMQ,omitempty"`
-	NotifyUrl  string `json:"notifyUrl,omitempty"`
+	NotifyType types.NotifyType `json:"notifyType"`
+	NotifyUrl  string           `json:"notifyUrl,omitempty"`
 }
 
-// LockMarketPayOrderRequestDTO mirrors com.buy.group.easy.api.dto.LockMarketPayOrderRequestDTO.
 type LockMarketPayOrderRequestDTO struct {
 	UserId         string          `json:"userId"`
 	TeamId         string          `json:"teamId"`
@@ -23,7 +20,6 @@ type LockMarketPayOrderRequestDTO struct {
 	NotifyConfigVO *NotifyConfigVO `json:"notifyConfigVO"`
 }
 
-// LockMarketPayOrderResponseDTO mirrors com.buy.group.easy.api.dto.LockMarketPayOrderResponseDTO.
 type LockMarketPayOrderResponseDTO struct {
 	OrderId          string      `json:"orderId"`
 	OriginalPrice    types.Money `json:"originalPrice"`
@@ -32,7 +28,6 @@ type LockMarketPayOrderResponseDTO struct {
 	TradeOrderStatus int         `json:"tradeOrderStatus"`
 }
 
-// SettlementMarketPayOrderRequestDTO mirrors com.buy.group.easy.api.dto.SettlementMarketPayOrderRequestDTO.
 type SettlementMarketPayOrderRequestDTO struct {
 	Source       string         `json:"source"`
 	Channel      string         `json:"channel"`
@@ -41,7 +36,6 @@ type SettlementMarketPayOrderRequestDTO struct {
 	OutTradeTime types.JSONTime `json:"outTradeTime"`
 }
 
-// SettlementMarketPayOrderResponseDTO mirrors com.buy.group.easy.api.dto.SettlementMarketPayOrderResponseDTO.
 type SettlementMarketPayOrderResponseDTO struct {
 	UserId     string `json:"userId"`
 	TeamId     string `json:"teamId"`
@@ -49,7 +43,6 @@ type SettlementMarketPayOrderResponseDTO struct {
 	OutTradeNo string `json:"outTradeNo"`
 }
 
-// RefundMarketPayOrderRequestDTO mirrors com.buy.group.easy.api.dto.RefundMarketPayOrderRequestDTO.
 type RefundMarketPayOrderRequestDTO struct {
 	UserId     string `json:"userId"`
 	OutTradeNo string `json:"outTradeNo"`
@@ -57,7 +50,6 @@ type RefundMarketPayOrderRequestDTO struct {
 	Channel    string `json:"channel"`
 }
 
-// RefundMarketPayOrderResponseDTO mirrors com.buy.group.easy.api.dto.RefundMarketPayOrderResponseDTO.
 type RefundMarketPayOrderResponseDTO struct {
 	UserId  string `json:"userId"`
 	OrderId string `json:"orderId"`
@@ -66,8 +58,7 @@ type RefundMarketPayOrderResponseDTO struct {
 	Info    string `json:"info"`
 }
 
-// NotifyRequestDTO mirrors com.buy.group.easy.api.dto.NotifyRequestDTO, the payload
-// posted to third-party callback URLs and to the test endpoint.
+// NotifyRequestDTO is the payload sent to HTTP callback endpoints.
 type NotifyRequestDTO struct {
 	TeamId         string   `json:"teamId"`
 	OutTradeNoList []string `json:"outTradeNoList"`

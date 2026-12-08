@@ -1,7 +1,5 @@
-// Command gateway runs the be261028 HTTP edge service. It exposes the legacy REST
-// API on yukino_http and forwards to the activity and trade services over
-// yukino_rpc. It also publishes dynamic-config updates to Redis (mirroring the
-// legacy DCCController) and exposes Prometheus metrics and health on the same port.
+// Command gateway serves the public REST API and frontend, forwards requests to
+// activity and trade over RPC, and publishes config updates through Redis.
 package main
 
 import (
@@ -83,8 +81,7 @@ func main() {
 	log.Printf("[gateway] stopped")
 }
 
-// mountOps exposes Prometheus metrics and a health probe on the main HTTP port,
-// mirroring the legacy actuator endpoints.
+// mountOps exposes Prometheus metrics and a health probe on the main HTTP port.
 func mountOps(app *yukino_http.Application) {
 	promHandler := promhttp.Handler()
 	app.Get("/metrics", func(ctx *yukino_http.Context, next func()) {
@@ -100,12 +97,8 @@ func mountOps(app *yukino_http.Application) {
 	})
 }
 
-// mountWeb serves the migrated demo frontend (static files) from webDir. The
-// legacy frontend called the backend at http://127.0.0.1:8091, which is exactly
-// this gateway, so it works unchanged. The static wildcard requires a path segment,
-// so the bare "/" gets its own handler that serves index.html directly (a redirect
-// to /index.html would loop, because http.FileServer canonicalises /index.html
-// back to /).
+// mountWeb serves the Vite build. The root route serves index.html directly
+// because http.FileServer redirects /index.html to /.
 func mountWeb(app *yukino_http.Application, webDir string) {
 	if webDir == "" {
 		return
