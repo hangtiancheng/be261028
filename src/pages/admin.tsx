@@ -391,14 +391,14 @@ export class AdminPage extends UiElement {
 
   render() {
     return (
-      <div className="app-shell min-h-dvh">
-        <div className="mx-auto min-h-dvh w-full max-w-3xl bg-zinc-50/95 px-4 pb-16 shadow-2xl shadow-zinc-900/10 ring-1 ring-zinc-900/5 sm:px-6 lg:max-w-6xl lg:px-8 xl:max-w-7xl">
+      <div className="min-h-dvh app-shell">
+        <div className="mx-auto min-h-dvh w-full max-w-3xl bg-zinc-50/95 px-4 pb-16 shadow-2xl ring-1 shadow-zinc-900/10 ring-zinc-900/5 sm:px-6 lg:max-w-6xl lg:px-8 xl:max-w-7xl">
           <header className="sticky top-0 z-20 -mx-4 border-b border-zinc-200/70 bg-zinc-50/85 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => navigate("/")}
                 aria-label="Back to the storefront"
-                className="pressable grid h-9 w-9 place-items-center rounded-xl border border-zinc-200 bg-white text-zinc-500 shadow-sm hover:border-brand-300 hover:text-brand-600"
+                className="grid h-9 w-9 pressable place-items-center rounded-xl border border-zinc-200 bg-white text-zinc-500 shadow-sm hover:border-brand-300 hover:text-brand-600"
               >
                 {unsafeHTML(icon(ICONS.arrowLeft, "h-4 w-4"))}
               </button>
@@ -486,7 +486,7 @@ export class AdminPage extends UiElement {
               onClick={() => {
                 this.detail = null;
               }}
-              className="pressable ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
+              className="ml-auto grid h-8 w-8 shrink-0 pressable place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
               aria-label="Close"
             >
               {unsafeHTML(icon(ICONS.close, "h-4 w-4"))}
@@ -514,7 +514,7 @@ export class AdminPage extends UiElement {
             onClick={() => {
               this.detail = null;
             }}
-            className="pressable mt-5 w-full rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-500 hover:bg-zinc-50"
+            className="mt-5 w-full pressable rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-500 hover:bg-zinc-50"
           >
             Close
           </button>
@@ -527,7 +527,7 @@ export class AdminPage extends UiElement {
     return (
       <main className="mt-4">
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs font-semibold tabular-nums text-zinc-400">
+          <p className="text-xs font-semibold text-zinc-400 tabular-nums">
             {this.activities.length}{" "}
             {this.activities.length === 1 ? "activity" : "activities"}
           </p>
@@ -546,7 +546,7 @@ export class AdminPage extends UiElement {
             <div className="h-40 rounded-card bg-zinc-200" />
           </div>
         ) : this.activities.length === 0 ? (
-          <div className="surface flex flex-col items-center border-2 border-dashed border-zinc-200 bg-white/60 px-6 py-12 text-center shadow-none">
+          <div className="flex flex-col items-center surface border-2 border-dashed border-zinc-200 bg-white/60 px-6 py-12 text-center shadow-none">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-zinc-100 text-zinc-400">
               {unsafeHTML(icon(ICONS.tag, "h-6 w-6"))}
             </div>
@@ -556,11 +556,11 @@ export class AdminPage extends UiElement {
           </div>
         ) : (
           <>
-            <div className="surface hidden overflow-hidden lg:block">
+            <div className="hidden overflow-hidden surface lg:block">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-260 text-left text-xs">
                   <thead>
-                    <tr className="border-b border-zinc-100 bg-zinc-50/60 text-[10px] uppercase tracking-wider text-zinc-400">
+                    <tr className="border-b border-zinc-100 bg-zinc-50/60 text-[10px] tracking-wider text-zinc-400 uppercase">
                       <th className="px-4 py-3 font-bold">ID</th>
                       <th className="px-4 py-3 font-bold">Activity</th>
                       <th className="px-4 py-3 font-bold">Discount</th>
@@ -596,13 +596,13 @@ export class AdminPage extends UiElement {
                           <td className="px-4 py-3 text-zinc-500">
                             {GROUP_TYPE_LABELS[a.groupType] ?? a.groupType}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-zinc-500">
+                          <td className="px-4 py-3 text-zinc-500 tabular-nums">
                             {a.takeLimitCount}×
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-zinc-500">
+                          <td className="px-4 py-3 text-zinc-500 tabular-nums">
                             {a.target}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-zinc-500">
+                          <td className="px-4 py-3 text-zinc-500 tabular-nums">
                             {a.validTime} min
                           </td>
                           <td className="px-4 py-3">
@@ -612,13 +612,13 @@ export class AdminPage extends UiElement {
                               {st.label}
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-[11px] tabular-nums text-zinc-500">
+                          <td className="px-4 py-3 text-[11px] whitespace-nowrap text-zinc-500 tabular-nums">
                             <div>{fmtDateTime(a.startTime)}</div>
                             <div className="text-zinc-300">
                               → {fmtDateTime(a.endTime)}
                             </div>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-[11px] tabular-nums text-zinc-400">
+                          <td className="px-4 py-3 text-[11px] whitespace-nowrap text-zinc-400 tabular-nums">
                             {fmtDateTime(a.updateTime)}
                           </td>
                           <td className="px-4 py-3">
@@ -705,8 +705,8 @@ export class AdminPage extends UiElement {
           aria-label={a.status === 1 ? "Disable activity" : "Enable activity"}
           className={
             a.status === 1
-              ? "pressable grid h-8 w-8 place-items-center rounded-full border border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100"
-              : "pressable grid h-8 w-8 place-items-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+              ? "grid h-8 w-8 pressable place-items-center rounded-full border border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100"
+              : "grid h-8 w-8 pressable place-items-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
           }
         >
           {unsafeHTML(icon(ICONS.bolt, "h-3.5 w-3.5"))}
@@ -741,7 +741,7 @@ export class AdminPage extends UiElement {
             onClick={() => this.requestDelete(a)}
             title="Delete"
             aria-label="Delete activity"
-            className="pressable grid h-8 w-8 place-items-center rounded-full border border-rose-100 bg-rose-50/60 text-rose-400 hover:bg-rose-50 hover:text-rose-500"
+            className="grid h-8 w-8 pressable place-items-center rounded-full border border-rose-100 bg-rose-50/60 text-rose-400 hover:bg-rose-50 hover:text-rose-500"
           >
             {unsafeHTML(icon(ICONS.trash, "h-3.5 w-3.5"))}
           </button>
@@ -853,7 +853,7 @@ export class AdminPage extends UiElement {
                     };
                   }}
                   aria-label={`${r.key} value`}
-                  className={`w-40 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm outline-none transition focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-100 ${
+                  className={`w-40 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm transition outline-none focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-100 ${
                     r.mono ? "font-mono" : ""
                   }`}
                 />
@@ -1038,7 +1038,7 @@ export class AdminPage extends UiElement {
 
           {!this.editing && (
             <>
-              <h4 className="mt-6 border-t border-zinc-100 pt-4 text-[11px] font-black uppercase tracking-widest text-brand-500">
+              <h4 className="mt-6 border-t border-zinc-100 pt-4 text-[11px] font-black tracking-widest text-brand-500 uppercase">
                 Discount
               </h4>
               <div className="mt-3 grid grid-cols-2 gap-3">
@@ -1136,7 +1136,7 @@ export class AdminPage extends UiElement {
                 </label>
               </div>
 
-              <h4 className="mt-6 border-t border-zinc-100 pt-4 text-[11px] font-black uppercase tracking-widest text-brand-500">
+              <h4 className="mt-6 border-t border-zinc-100 pt-4 text-[11px] font-black tracking-widest text-brand-500 uppercase">
                 Goods (SKU)
               </h4>
               <div className="mt-3 grid grid-cols-2 gap-3">
@@ -1215,19 +1215,19 @@ export class AdminPage extends UiElement {
             </>
           )}
 
-          <div className="sticky bottom-0 -mx-5 mt-6 flex gap-3 border-t border-zinc-100 bg-white/95 px-5 pb-1 pt-3 backdrop-blur lg:-mx-7 lg:px-7">
+          <div className="sticky bottom-0 -mx-5 mt-6 flex gap-3 border-t border-zinc-100 bg-white/95 px-5 pt-3 pb-1 backdrop-blur lg:-mx-7 lg:px-7">
             <button
               onClick={() => {
                 this.formOpen = false;
               }}
-              className="pressable flex-1 rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-500 hover:bg-zinc-50"
+              className="flex-1 pressable rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-500 hover:bg-zinc-50"
             >
               Cancel
             </button>
             <button
               onClick={() => void this.submitForm()}
               disabled={this.saving}
-              className="pressable flex-1 rounded-xl bg-gradient-to-r from-brand-500 to-orange-400 py-2.5 text-sm font-black text-white shadow-brand disabled:opacity-60"
+              className="flex-1 pressable rounded-xl bg-gradient-to-r from-brand-500 to-orange-400 py-2.5 text-sm font-black text-white shadow-brand disabled:opacity-60"
             >
               {this.saving
                 ? "Saving…"

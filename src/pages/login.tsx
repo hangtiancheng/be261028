@@ -107,15 +107,15 @@ export class LoginPage extends UiElement {
       "w-full rounded-xl border border-white/25 bg-white/10 py-3 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-white/70 focus:bg-white/20 focus:ring-2 focus:ring-white/20";
     return (
       <div className="relative flex min-h-dvh items-center overflow-hidden bg-gradient-to-br from-brand-700 via-brand-500 to-orange-400">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.16] bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] bg-size-[28px_28px]" />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] bg-size-[28px_28px] opacity-[0.16]" />
 
         <div
           data-blob
-          className="absolute -left-28 -top-28 h-96 w-96 rounded-full bg-white/25 blur-3xl"
+          className="absolute -top-28 -left-28 h-96 w-96 rounded-full bg-white/25 blur-3xl"
         />
         <div
           data-blob
-          className="absolute -right-20 top-1/4 h-80 w-80 rounded-full bg-orange-200/40 blur-3xl"
+          className="absolute top-1/4 -right-20 h-80 w-80 rounded-full bg-orange-200/40 blur-3xl"
         />
         <div
           data-blob
@@ -134,7 +134,7 @@ export class LoginPage extends UiElement {
 
             <h2
               data-hero-item
-              className="mt-7 text-[3.25rem] font-black leading-[1.05] tracking-tight text-white xl:text-6xl"
+              className="mt-7 text-[3.25rem] leading-[1.05] font-black tracking-tight text-white xl:text-6xl"
             >
               Team up.
               <br />
@@ -178,7 +178,7 @@ export class LoginPage extends UiElement {
                     Username
                   </span>
                   <span className="relative block">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/50">
+                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-white/50">
                       {unsafeHTML(icon(ICONS.users, "h-4 w-4"))}
                     </span>
                     <input
@@ -198,7 +198,7 @@ export class LoginPage extends UiElement {
                     Password
                   </span>
                   <span className="relative block">
-                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/50">
+                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-white/50">
                       {unsafeHTML(icon(ICONS.shield, "h-4 w-4"))}
                     </span>
                     <input
@@ -216,7 +216,7 @@ export class LoginPage extends UiElement {
                 <button
                   type="submit"
                   disabled={this.busy}
-                  className="pressable mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-white py-3 text-sm font-black text-brand-600 shadow-lg shadow-brand-900/20 hover:bg-white/95 disabled:opacity-70"
+                  className="mt-1 flex w-full pressable items-center justify-center gap-2 rounded-xl bg-white py-3 text-sm font-black text-brand-600 shadow-lg shadow-brand-900/20 hover:bg-white/95 disabled:opacity-70"
                 >
                   {this.busy ? "Signing in…" : "Sign in"}
                   {!this.busy &&

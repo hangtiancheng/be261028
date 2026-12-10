@@ -384,7 +384,7 @@ export class HomePage extends UiElement {
         <button
           onClick={() => this.buyAlone()}
           disabled={this.locking}
-          className="pressable flex-1 rounded-2xl border-2 border-zinc-200 bg-white py-3 text-sm font-bold text-zinc-600 hover:border-brand-200 hover:text-zinc-800 disabled:opacity-60"
+          className="flex-1 pressable rounded-2xl border-2 border-zinc-200 bg-white py-3 text-sm font-bold text-zinc-600 hover:border-brand-200 hover:text-zinc-800 disabled:opacity-60"
         >
           Buy solo
           <span className="ml-1 text-xs font-medium text-zinc-400">
@@ -394,7 +394,7 @@ export class HomePage extends UiElement {
         <button
           onClick={() => void this.startOrJoin()}
           disabled={this.locking}
-          className="pressable flex-1 rounded-2xl bg-gradient-to-r from-brand-500 to-orange-400 py-3 text-sm font-black text-white shadow-brand hover:brightness-105 disabled:opacity-60"
+          className="flex-1 pressable rounded-2xl bg-gradient-to-r from-brand-500 to-orange-400 py-3 text-sm font-black text-white shadow-brand hover:brightness-105 disabled:opacity-60"
         >
           Start a team
           <span className="ml-1 text-xs font-semibold text-white/85">
@@ -412,8 +412,8 @@ export class HomePage extends UiElement {
     const stat = d?.teamStatistic;
 
     return (
-      <div className="app-shell min-h-dvh">
-        <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-zinc-50/95 shadow-2xl shadow-zinc-900/10 ring-1 ring-zinc-900/5 lg:max-w-6xl xl:max-w-7xl">
+      <div className="min-h-dvh app-shell">
+        <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-zinc-50/95 shadow-2xl ring-1 shadow-zinc-900/10 ring-zinc-900/5 lg:max-w-6xl xl:max-w-7xl">
           <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-zinc-200/70 bg-zinc-50/85 px-4 py-3 backdrop-blur-xl lg:px-8">
             <div className="flex items-center gap-2.5">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-orange-400 text-white shadow-brand">
@@ -449,7 +449,7 @@ export class HomePage extends UiElement {
               <button
                 onClick={() => this.logout()}
                 aria-label={`Sign out ${this.me}`}
-                className="pressable flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white py-1 pl-1 pr-2.5 text-xs font-semibold text-zinc-600 shadow-sm hover:border-brand-300 hover:text-brand-600"
+                className="flex pressable items-center gap-1.5 rounded-full border border-zinc-200 bg-white py-1 pr-2.5 pl-1 text-xs font-semibold text-zinc-600 shadow-sm hover:border-brand-300 hover:text-brand-600"
               >
                 <img
                   src={genAvatarArt(this.me)}
@@ -462,7 +462,7 @@ export class HomePage extends UiElement {
             </div>
           </header>
 
-          <main className="flex-1 px-4 pb-32 pt-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-8 lg:px-8 lg:pb-12 lg:pt-8">
+          <main className="flex-1 px-4 pt-4 pb-32 lg:grid lg:grid-cols-12 lg:items-start lg:gap-8 lg:px-8 lg:pt-8 lg:pb-12">
             {this.loading
               ? this.renderSkeleton()
               : this.errorMsg
@@ -474,7 +474,7 @@ export class HomePage extends UiElement {
                       </div>
 
                       <div className="lg:col-span-7 lg:min-w-0 xl:col-span-8">
-                        <section className="surface mt-4 p-4 lg:mt-0 lg:p-6">
+                        <section className="mt-4 surface p-4 lg:mt-0 lg:p-6">
                           <div className="flex flex-wrap items-end gap-2">
                             <div className="flex items-baseline text-brand-600">
                               <span className="text-sm font-bold">¥</span>
@@ -482,10 +482,10 @@ export class HomePage extends UiElement {
                                 {fmtPrice(d.goods.payPrice)}
                               </span>
                             </div>
-                            <span className="pb-1.5 text-xs text-zinc-400 line-through tabular-nums">
+                            <span className="pb-1.5 text-xs text-zinc-400 tabular-nums line-through">
                               ¥{fmtPrice(d.goods.originalPrice)}
                             </span>
-                            <span className="pill-button mb-1 ml-auto bg-gradient-to-r from-brand-500 to-orange-400 px-2.5 py-1 text-[10px] text-white shadow-brand">
+                            <span className="mb-1 ml-auto pill-button bg-gradient-to-r from-brand-500 to-orange-400 px-2.5 py-1 text-[10px] text-white shadow-brand">
                               {unsafeHTML(icon(ICONS.bolt, "h-3 w-3"))}
                               Group price
                             </span>
@@ -495,7 +495,7 @@ export class HomePage extends UiElement {
                               Save ¥{fmtPrice(d.goods.deductionPrice)}
                             </p>
                           )}
-                          <h1 className="mt-3 text-[15px] font-bold leading-snug text-zinc-900">
+                          <h1 className="mt-3 text-[15px] leading-snug font-bold text-zinc-900">
                             {d.goods.goodsName}
                           </h1>
                           {this.renderBuyButtons(d, "mt-5 hidden lg:flex")}
@@ -578,7 +578,7 @@ export class HomePage extends UiElement {
                               onClick={() =>
                                 void this.refundOrder(this.settledOutTradeNo)
                               }
-                              className="pressable shrink-0 rounded-full border border-emerald-200 bg-white px-4 py-1.5 text-xs font-semibold text-emerald-600 hover:bg-emerald-100"
+                              className="shrink-0 pressable rounded-full border border-emerald-200 bg-white px-4 py-1.5 text-xs font-semibold text-emerald-600 hover:bg-emerald-100"
                             >
                               Refund
                             </button>
@@ -589,7 +589,7 @@ export class HomePage extends UiElement {
                           <div className="mb-2.5 flex items-center justify-between px-1">
                             <h2 className="text-sm font-black text-zinc-900">
                               Active teams
-                              <span className="ml-2 rounded-full bg-zinc-200/70 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-zinc-500">
+                              <span className="ml-2 rounded-full bg-zinc-200/70 px-1.5 py-0.5 text-[10px] font-bold text-zinc-500 tabular-nums">
                                 {teams.length}
                               </span>
                             </h2>
@@ -597,14 +597,14 @@ export class HomePage extends UiElement {
                               onClick={() => void this.load(true)}
                               disabled={this.inFlight}
                               aria-label="Refresh teams"
-                              className="pressable grid h-8 w-8 place-items-center rounded-full text-zinc-400 hover:bg-white hover:text-brand-600 disabled:opacity-50"
+                              className="grid h-8 w-8 pressable place-items-center rounded-full text-zinc-400 hover:bg-white hover:text-brand-600 disabled:opacity-50"
                             >
                               {unsafeHTML(icon(ICONS.refresh, "h-4 w-4"))}
                             </button>
                           </div>
 
                           {teams.length === 0 ? (
-                            <div className="surface flex flex-col items-center border-2 border-dashed border-zinc-200 bg-white/60 px-6 py-10 text-center shadow-none">
+                            <div className="flex flex-col items-center surface border-2 border-dashed border-zinc-200 bg-white/60 px-6 py-10 text-center shadow-none">
                               <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-100 to-orange-100 text-brand-500">
                                 {unsafeHTML(icon(ICONS.sparkles, "h-6 w-6"))}
                               </div>
@@ -624,7 +624,7 @@ export class HomePage extends UiElement {
           </main>
 
           {!this.loading && d && (
-            <div className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md border-t border-zinc-200/70 bg-white/90 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-3 backdrop-blur-xl lg:hidden">
+            <div className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md border-t border-zinc-200/70 bg-white/90 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] backdrop-blur-xl lg:hidden">
               {this.renderBuyButtons(d)}
             </div>
           )}
@@ -673,14 +673,14 @@ export class HomePage extends UiElement {
                   <div className="mt-5 flex gap-3">
                     <button
                       onClick={() => this.closePay()}
-                      className="pressable flex-1 rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-500 hover:bg-zinc-50"
+                      className="flex-1 pressable rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-500 hover:bg-zinc-50"
                     >
                       Cancel
                     </button>
                     <button
                       onClick={() => void this.confirmPay()}
                       disabled={this.paying}
-                      className="pressable flex-1 rounded-xl bg-gradient-to-r from-brand-500 to-orange-400 py-2.5 text-sm font-black text-white shadow-brand disabled:opacity-60"
+                      className="flex-1 pressable rounded-xl bg-gradient-to-r from-brand-500 to-orange-400 py-2.5 text-sm font-black text-white shadow-brand disabled:opacity-60"
                     >
                       {this.paying ? "Processing…" : "Confirm payment"}
                     </button>
@@ -700,7 +700,7 @@ export class HomePage extends UiElement {
         <div className="mx-auto grid h-7 w-7 place-items-center rounded-full bg-brand-50 text-brand-600">
           {unsafeHTML(icon(glyph, "h-3.5 w-3.5"))}
         </div>
-        <div className="mt-1.5 text-lg font-black tabular-nums text-zinc-900">
+        <div className="mt-1.5 text-lg font-black text-zinc-900 tabular-nums">
           {value}
         </div>
         <div className="text-[10px] font-medium text-zinc-400">{label}</div>
@@ -717,7 +717,7 @@ export class HomePage extends UiElement {
     const mine = t.userId === this.me;
     const refundNo = mine ? t.outTradeNo || this.settledOutTradeNo : "";
     return (
-      <div className="team-card surface flex items-center justify-between gap-3 p-3.5">
+      <div className="team-card flex items-center justify-between gap-3 surface p-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <img
             src={genAvatarArt(t.userId)}
@@ -740,7 +740,7 @@ export class HomePage extends UiElement {
                   style={{ width: `${pct}%` }}
                 />
               </span>
-              <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+              <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
                 {t.completeCount}/{t.targetCount}
               </span>
             </div>
@@ -803,7 +803,7 @@ export class HomePage extends UiElement {
         </p>
         <button
           onClick={() => void this.load(false)}
-          className="pressable pill-button mt-5 bg-gradient-to-r from-brand-500 to-orange-400 px-6 py-2.5 text-sm text-white shadow-brand"
+          className="mt-5 pill-button pressable bg-gradient-to-r from-brand-500 to-orange-400 px-6 py-2.5 text-sm text-white shadow-brand"
         >
           Reload
         </button>

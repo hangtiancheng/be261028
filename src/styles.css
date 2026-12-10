@@ -46,7 +46,7 @@
   }
 
   :focus-visible {
-    @apply outline-2 outline-solid outline-offset-2 outline-brand-400;
+    @apply outline-2 outline-offset-2 outline-brand-400 outline-solid;
   }
 
   ::-webkit-scrollbar {
@@ -67,7 +67,7 @@
 }
 
 @utility app-shell {
-  @apply bg-[radial-gradient(60rem_40rem_at_12%_-10%,oklch(0.944_0.03_15/0.55),transparent_60%),radial-gradient(50rem_36rem_at_100%_0%,oklch(0.941_0.03_60/0.45),transparent_55%)] bg-canvas;
+  @apply bg-canvas bg-[radial-gradient(60rem_40rem_at_12%_-10%,oklch(0.944_0.03_15/0.55),transparent_60%),radial-gradient(50rem_36rem_at_100%_0%,oklch(0.941_0.03_60/0.45),transparent_55%)];
 }
 
 @utility surface {
