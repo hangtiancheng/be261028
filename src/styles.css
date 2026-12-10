@@ -58,11 +58,11 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply rounded-full border-[3px] border-solid border-transparent bg-[rgba(113,113,122,0.28)] [background-clip:content-box];
+    @apply rounded-full border-[3px] border-solid border-transparent bg-[rgba(113,113,122,0.28)] bg-clip-content;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-[rgba(113,113,122,0.45)] [background-clip:content-box];
+    @apply bg-[rgba(113,113,122,0.45)] bg-clip-content;
   }
 }
 
