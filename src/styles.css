@@ -24,8 +24,11 @@
   --radius-card: 1.5rem;
 
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+    "Sarasa Gothic SC", "PingFang SC", "Microsoft YaHei", "Yukino",
+    "Maple Mono", Menlo, "Cascadia Code", sans-serif;
+  --font-mono:
+    "Yukino", "Maple Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC",
+    "PingFang SC", "Microsoft YaHei", monospace;
 }
 
 @layer base {
