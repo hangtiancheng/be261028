@@ -1,0 +1,67 @@
+{
+  "name": "be261028",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Group-buy storefront and activity console for the be261028 Go services",
+  "scripts": {
+    "dev": "vite",
+    "start": "pnpm run dev",
+    "build": "pnpm run typecheck && vite build",
+    "preview": "vite preview",
+    "serve": "pnpm run preview",
+    "typecheck": "tsc --noEmit && tsc -p tests/tsconfig.json",
+    "type-check": "pnpm run typecheck",
+    "format": "prettier --write .",
+    "fmt": "pnpm run format",
+    "format:check": "prettier --check .",
+    "lint": "pnpm run format:check && pnpm run typecheck",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:integration": "node --experimental-strip-types --test tests/*.integration.ts",
+    "test:mobile": "node --experimental-strip-types --test tests/mobile.ts",
+    "check": "pnpm run lint && pnpm run test",
+    "check:all": "make check",
+    "build:all": "make build",
+    "test:go": "make test-go",
+    "dev:activity": "make activity",
+    "dev:trade": "make trade",
+    "dev:gateway": "make gateway",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@yukino.js/lit-jsx": "file:../yukino.js/packages/lit-jsx",
+    "lit": "^3.3.3",
+    "motion": "^14.9.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.4",
+    "@types/node": "^22.20.8",
+    "playwright": "1.66.1",
+    "prettier": "^3.9.10",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "tailwindcss": "^4.3.4",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.7"
+  },
+  "packageManager": "pnpm@12.10.1",
+  "license": "UNLICENSED",
+  "keywords": [
+    "group-buy",
+    "lit",
+    "tailwindcss",
+    "typescript",
+    "vite"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hangtiancheng/be261028.git"
+  },
+  "homepage": "https://github.com/hangtiancheng/be261028#readme",
+  "bugs": {
+    "url": "https://github.com/hangtiancheng/be261028/issues"
+  },
+  "engines": {
+    "node": ">=22.18.0",
+    "pnpm": "12.10.1"
+  }
+}

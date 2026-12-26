@@ -1,0 +1,131 @@
+package redisx
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/hangtiancheng/be261028/internal/config"
+	"github.com/redis/go-redis/v9"
+)
+
+// RedisService provides JSON caching, bitmaps and distributed locks.
+type RedisService struct {
+	client *redis.Client
+}
+
+// New builds a RedisService and verifies connectivity.
+func New(cfg config.RedisConfig) (*RedisService, error) {
+	client := redis.NewClient(&redis.Options{
+		ContextTimeoutEnabled: true, Addr: cfg.Addr,
+		Password: cfg.Password,
+		DB:       cfg.DB,
+		PoolSize: cfg.PoolSize,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := client.Ping(ctx).Err(); err != nil {
+		_ = client.Close()
+		return nil, fmt.Errorf("ping redis: %w", err)
+	}
+	return &RedisService{client: client}, nil
+}
+
+// Client exposes the underlying client for pub/sub and advanced use.
+func (r *RedisService) Client() *redis.Client { return r.client }
+
+// Close releases the client.
+func (r *RedisService) Close() error { return r.client.Close() }
+
+// SetValueWithTTL stores value as JSON with an expiry.
+func (r *RedisService) SetValueWithTTL(ctx context.Context, key string, value any, ttl time.Duration) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return r.client.Set(ctx, key, data, ttl).Err()
+}
+
+// GetValue reads a JSON value into out. It reports found=false when the key does
+// not exist. A present-but-corrupt value is surfaced as an error.
+func (r *RedisService) GetValue(ctx context.Context, key string, out any) (bool, error) {
+	data, err := r.client.Get(ctx, key).Bytes()
+	if err == redis.Nil {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// BitSetGet reads a single bit.
+func (r *RedisService) BitSetGet(ctx context.Context, key string, offset int64) (bool, error) {
+	v, err := r.client.GetBit(ctx, key, offset).Result()
+	return v == 1, err
+}
+
+// DistLock uses SET NX PX to acquire a lock and an owner-checked Lua script to release it.
+type DistLock struct {
+	r     *RedisService
+	key   string
+	token string
+}
+
+// NewLock creates a lock handle for key. Each handle has an independent owner token.
+func (r *RedisService) NewLock(key string) *DistLock {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		// Extremely unlikely; fall back to a time-based token.
+		return &DistLock{r: r, key: key, token: fmt.Sprintf("%d", time.Now().UnixNano())}
+	}
+	return &DistLock{r: r, key: key, token: hex.EncodeToString(buf)}
+}
+
+// TryLock attempts to acquire the lock, retrying until wait elapses. A non-positive
+// lease defaults to 30s. It reports whether the lock was acquired.
+func (l *DistLock) TryLock(ctx context.Context, wait, lease time.Duration) (bool, error) {
+	if lease <= 0 {
+		lease = 30 * time.Second
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		ok, err := l.r.client.SetNX(ctx, l.key, l.token, lease).Result()
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
+		if time.Now().After(deadline) {
+			return false, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// unlockScript deletes the key only when the stored token matches.
+var unlockScript = redis.NewScript(
+	`if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`,
+)
+
+// Unlock releases the lock if it is still held by this handle.
+func (l *DistLock) Unlock(ctx context.Context) error {
+	_, err := unlockScript.Run(ctx, l.r.client, []string{l.key}, l.token).Result()
+	if err == redis.Nil {
+		return nil
+	}
+	return err
+}

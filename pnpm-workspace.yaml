@@ -1,0 +1,5 @@
+# Since pnpm 12 the build-script allowlist lives in the workspace config
+# (the pnpm field in package.json is no longer honored).
+# esbuild needs its postinstall step to install the platform binary; Vite depends on it.
+allowBuilds:
+  esbuild: true
