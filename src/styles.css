@@ -1,0 +1,166 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: light, dark;
+  include:
+    button, input, select, card, avatar, divider, loading, skeleton, badge,
+    progress;
+}
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-brand-50: #e8f8f3;
+  --color-brand-100: #d5f4e9;
+  --color-brand-200: #a8e5d6;
+  --color-brand-300: #76d4bd;
+  --color-brand-400: #32ae96;
+  --color-brand-500: #0a886f;
+  --color-brand-600: #057760;
+  --color-brand-700: #065f50;
+  --color-brand-900: #124539;
+  --color-canvas: #f1f8f6;
+  --color-panel: #ffffff;
+  --color-zinc-50: #f6faf9;
+  --color-zinc-100: #edf3f1;
+  --color-zinc-200: #dce6e3;
+  --color-zinc-400: #728380;
+  --color-zinc-500: #60736f;
+  --color-zinc-600: #475c57;
+  --color-zinc-700: #334a44;
+  --color-zinc-800: #243a35;
+  --color-zinc-900: #162e29;
+  --shadow-card: 0 6px 22px -12px #174d4020;
+  --shadow-raised: 0 20px 65px -20px #175e4e30, 0 3px 10px #175e4e05;
+  --shadow-brand: 0 6px 16px -6px #0a886f55;
+  --radius-card: 1.25rem;
+  --font-sans:
+    "Sarasa Gothic SC", "PingFang SC", "Microsoft YaHei", "SF Mono", Menlo,
+    "Cascadia Code", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "SF Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC", "PingFang SC",
+    "Microsoft YaHei", monospace;
+  --font-display: var(--font-sans);
+  --font-heading: var(--font-sans);
+}
+
+[data-theme="dark"] {
+  --color-canvas: #101b1b;
+  --color-panel: #1b2929;
+  --color-zinc-50: #152222;
+  --color-zinc-100: #253535;
+  --color-zinc-200: #354847;
+  --color-zinc-300: #607472;
+  --color-zinc-400: #92aaa6;
+  --color-zinc-500: #a5bbb7;
+  --color-zinc-600: #b8cbc7;
+  --color-zinc-700: #d0dedb;
+  --color-zinc-800: #dfebe8;
+  --color-zinc-900: #eff8f6;
+  --color-brand-50: #193d36;
+  --color-brand-100: #204b43;
+  --color-brand-200: #276459;
+  --color-brand-300: #438e7e;
+  --color-brand-400: #63ceb1;
+  --color-brand-500: #087962;
+  --color-brand-600: #71e0c3;
+  --color-brand-700: #a0eedc;
+  --color-brand-900: #d5f4e9;
+  --color-rose-50: #42232f;
+  --color-rose-100: #532837;
+  --color-rose-200: #71304b;
+  --color-rose-500: #ff829e;
+  --color-rose-600: #ffa1b8;
+  --color-amber-50: #3d331e;
+  --color-amber-100: #473822;
+  --color-amber-200: #674c22;
+  --color-amber-600: #ffd17b;
+  --color-emerald-50: #133a30;
+  --color-emerald-100: #1b4537;
+  --color-emerald-200: #276650;
+  --color-emerald-600: #55deaa;
+  --color-emerald-700: #82ebbd;
+  --shadow-raised: 0 20px 65px -20px #0006;
+}
+
+@layer base {
+  * {
+    @apply [-webkit-tap-highlight-color:transparent];
+  }
+
+  button:enabled {
+    @apply cursor-pointer;
+  }
+  html {
+    @apply scroll-smooth [color-scheme:light] dark:[color-scheme:dark];
+  }
+
+  body {
+    @apply m-0 bg-canvas antialiased;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-brand-900;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-400 outline-solid;
+  }
+
+  .no-date-picker::-webkit-calendar-picker-indicator {
+    display: none;
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  ::-webkit-scrollbar {
+    @apply size-[10px];
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full border-[3px] border-solid border-transparent bg-[rgba(113,113,122,0.28)] bg-clip-content;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-[rgba(113,113,122,0.45)] bg-clip-content;
+  }
+}
+
+@utility app-shell {
+  @apply bg-canvas bg-[radial-gradient(circle_at_12%_10%,var(--color-brand-50),transparent_50%),radial-gradient(circle_at_96%_94%,var(--color-brand-100),transparent_38%)];
+}
+
+@utility surface {
+  @apply rounded-card border border-zinc-200/80 bg-panel shadow-card;
+}
+
+@utility pill-button {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-full font-bold [transition:transform_0.16s_ease,box-shadow_0.16s_ease,background-color_0.16s_ease,color_0.16s_ease,border-color_0.16s_ease];
+}
+
+@utility pressable {
+  @apply [transition:transform_0.16s_ease,box-shadow_0.16s_ease,background-color_0.16s_ease,color_0.16s_ease,border-color_0.16s_ease];
+
+  &:active {
+    @apply scale-[0.98];
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    @apply scroll-auto! duration-[0.01ms]! [animation-duration:0.01ms]! [animation-iteration-count:1]!;
+  }
+}
